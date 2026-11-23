@@ -224,6 +224,10 @@ const Welcome = () => {
                       </Label>
                     </div>
 
+                    <p className="text-xs text-muted-foreground">
+                      אפשר לבטל את ההסכמה בכל עת. הפרטים נשמרים ומעובדים לפי <Link to="/privacy" className="underline">מדיניות הפרטיות</Link>.
+                    </p>
+
                     {error && <p className="text-destructive text-sm" role="alert">{error}</p>}
 
                     <Button type="submit" variant="cta" size="lg" className="w-full" disabled={sending}>
@@ -245,6 +249,9 @@ const Welcome = () => {
           <div className="flex flex-wrap items-center justify-center gap-5">
             {site.contact_email && <a href={`mailto:${site.contact_email}`} className="inline-flex items-center gap-2 hover:text-brand-orange"><Mail size={16} />{site.contact_email}</a>}
             {site.contact_phone && <a href={`tel:${site.contact_phone}`} className="inline-flex items-center gap-2 hover:text-brand-orange" dir="ltr"><Phone size={16} />{site.contact_phone}</a>}
+            <Link to="/privacy" className="hover:text-brand-orange">מדיניות פרטיות</Link>
+            <Link to="/terms" className="hover:text-brand-orange">תנאי שימוש</Link>
+            <Link to="/accessibility" className="hover:text-brand-orange">נגישות</Link>
           </div>
         </div>
       </footer>

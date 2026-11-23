@@ -529,6 +529,31 @@ test('the changelog exists and covers the launch preparation', () => {
   assert.match(log, /החלטות שעדיין פתוחות/);
 });
 
+test('the legal pages exist, are reachable by guests, linked from where data is collected, and say what the system really does', () => {
+  const app = read('src/App.tsx');
+  for (const p of ['privacy', 'terms', 'accessibility']) {
+    assert.match(app, new RegExp(`location\\.pathname === "/${p}"`), p + ' is public in maintenance mode');
+    assert.match(app, new RegExp(`<Route path="/${p}" element=`), p + ' is routed');
+  }
+  const privacy = read('src/pages/Privacy.tsx');
+  for (const fact of ['90 יום', 'Supabase', 'Netlify', 'Anthropic', 'Telegram', 'hakolbayadaim|LEGAL_EMAIL']) {
+    assert.match(privacy, new RegExp(fact), 'privacy mentions ' + fact);
+  }
+  assert.match(read('src/components/LegalLayout.tsx'), /hakolbayadaim@gmail\.com/);
+  const cleanup = read('netlify/functions/assistant-cleanup.js');
+  assert.match(cleanup, /CONVERSATION_DAYS = 90/, 'the promise in the privacy text is what the cleanup does');
+  // linked from every place that collects data
+  assert.match(read('src/pages/Welcome.tsx'), /<Link to="\/privacy"/);
+  assert.match(read('src/components/Footer.tsx'), /to="\/accessibility"/);
+  assert.match(read('src/components/assistant/ChatPanel.tsx'), /<Link to="\/privacy"/);
+  assert.match(read('src/pages/Auth.tsx'), /<Link to="\/terms"/);
+  // honesty: the accessibility page must not claim full compliance, and the AI is never presented as professional advice
+  const acc = read('src/pages/Accessibility.tsx');
+  assert.match(acc, /טרם עבר בדיקת נגישות מלאה/);
+  assert.ok(!/עומד (במלואו )?בתקן|מותאם במלואו/.test(acc), 'no unverified full-compliance claim');
+  assert.match(read('src/pages/Terms.tsx'), /זה לא ייעוץ מקצועי/);
+});
+
 test('the link preview carries the business message and our own image, nothing from the template', () => {
   const html = read('index.html');
   assert.ok(!/lovable/i.test(html), 'no template branding in the preview');

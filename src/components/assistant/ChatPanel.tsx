@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -209,7 +209,8 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
           </div>
         )}
         <p className="text-xs text-muted-foreground text-right">
-          השיחות נשמרות באופן אנונימי לשיפור השירות. אל תכתבו פרטים מזהים של מטופלים.
+          השיחות נשמרות באופן אנונימי לשיפור השירות (ונמחקות אחרי 90 יום). אל תכתבו פרטים מזהים של מטופלים.{" "}
+          <Link to="/privacy" className="underline">מדיניות פרטיות</Link> · <Link to="/terms" className="underline">תנאי שימוש</Link>
         </p>
       </Card>
 

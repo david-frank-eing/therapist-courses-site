@@ -20,6 +20,9 @@ import CourseEditor from "./pages/CourseEditor";
 import Home from "./pages/Home";
 import Welcome from "./pages/Welcome";
 import BusinessAssistant from "./pages/BusinessAssistant";
+import Privacy from "./pages/Privacy";
+import Terms from "./pages/Terms";
+import Accessibility from "./pages/Accessibility";
 import MyCourses from "./pages/MyCourses";
 import Account from "./pages/Account";
 import ComingSoon from "./pages/ComingSoon";
@@ -41,6 +44,9 @@ function AppRoutes() {
     location.pathname === "/reset-password" ||
     location.pathname === "/welcome" ||
     location.pathname === "/assistant" ||
+    location.pathname === "/privacy" ||
+    location.pathname === "/terms" ||
+    location.pathname === "/accessibility" ||
     location.pathname.startsWith("/book/");
 
   if (MAINTENANCE_MODE && isLoading && !isPublicRoute) {
@@ -67,6 +73,9 @@ function AppRoutes() {
       <Route path="/home" element={<Home />} />
       <Route path="/welcome" element={<Welcome />} />
       <Route path="/assistant" element={<BusinessAssistant />} />
+      <Route path="/privacy" element={<Privacy />} />
+      <Route path="/terms" element={<Terms />} />
+      <Route path="/accessibility" element={<Accessibility />} />
       <Route path="/book/:slug" element={<BookingPage />} />
       <Route path="/pricing" element={<Pricing />} />
       {/* until there is a real "my courses" page (planned: progress per tier) */}

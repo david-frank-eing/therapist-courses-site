@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -250,13 +250,18 @@ const Auth = () => {
                 </button>
               )}
               {mode === "signup" && (
-                <button
-                  type="button"
-                  onClick={() => switchMode("login")}
-                  className="text-primary hover:underline text-sm"
-                >
-                  כבר יש לכם חשבון? התחברו
-                </button>
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    בהרשמה אתם מאשרים את <Link to="/terms" className="underline">תנאי השימוש</Link> ואת <Link to="/privacy" className="underline">מדיניות הפרטיות</Link>.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => switchMode("login")}
+                    className="text-primary hover:underline text-sm"
+                  >
+                    כבר יש לכם חשבון? התחברו
+                  </button>
+                </>
               )}
               {mode === "forgot" && (
                 <button

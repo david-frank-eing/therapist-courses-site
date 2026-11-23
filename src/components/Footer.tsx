@@ -91,6 +91,11 @@ export const Footer = () => {
         
         <div className="border-t border-primary-foreground/10 pt-8 text-center text-primary-foreground/50 text-sm">
           <p>© {new Date().getFullYear()} הכול בידיים · מרחב למטפלים. כל הזכויות שמורות.</p>
+          <p className="mt-2 flex flex-wrap justify-center gap-x-5 gap-y-1">
+            <Link to="/privacy" className="hover:text-brand-orange">מדיניות פרטיות</Link>
+            <Link to="/terms" className="hover:text-brand-orange">תנאי שימוש</Link>
+            <Link to="/accessibility" className="hover:text-brand-orange">הצהרת נגישות</Link>
+          </p>
         </div>
       </div>
     </footer>
