@@ -5,20 +5,18 @@
 // answer and returns it. Two models: a small fast one runs the conversation (one question at a time), a stronger
 // one writes the final plan once. Questions outside the world of clinic business are turned down politely.
 //
-// POST body:  { action: "message"|"plan", conversation_id?, guest_token?, text? }
-// Header:     Authorization: Bearer <supabase jwt>   (optional; without it the caller is a guest)
+// POST body:  { action: "message"|"plan", conversation_id?, text? }
+// Header:     Authorization: Bearer <supabase jwt>   (required: without an account the answer is not_registered)
+// Access (25/11/2026): before every call to Claude the database function ai_check_access decides (registration,
+// marketing consent, daily quota); after Claude answers, the tokens and the cost go to ai_log_usage.
 // Response:   { conversation_id, kind: "question"|"ready"|"reply"|"off_topic"|"plan", text, options, ... }
-
-const crypto = require('crypto');
 
 // ---- knobs (change here) ----
 const MAX_BODY = 8000;
 const MAX_TEXT = 1000;                // one user message
 const MAX_QUESTION_TURNS = 5;         // after this many on-topic answers the assistant must move on to the plan
-const MAX_MESSAGES_GUEST = 14;
 const MAX_MESSAGES_USER = 40;
 const OFF_TOPIC_LOCK = 3;             // third off-topic message locks the conversation
-const GUEST_PER_DAY = 10;
 const USER_PER_DAY = 100;
 const TOTAL_PER_DAY = 600;            // circuit breaker for the whole system (budget protection)
 const OFF_TOPIC_WEIGHT = 3;           // an off-topic message counts 3 times against the daily limit
@@ -26,6 +24,17 @@ const CLAUDE_TIMEOUT_MS = 22000;
 const RETRY_DELAY_MS = Number(process.env.ASSISTANT_RETRY_MS ?? 1500);   // pause before the one retry on a rate limit / overload
 const MODEL_CHAT_DEFAULT = 'claude-haiku-5-5';
 const MODEL_PLAN_DEFAULT = 'claude-sonnet-5-5';
+// US dollars per million tokens. The bot's prompts are far below Haiku's 100K-token price step.
+const PRICES = {
+  'claude-haiku-5-5': { input: 0.10, output: 0.50, cacheWrite: 0.125, cacheRead: 0.01 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheWrite: 2.50, cacheRead: 0.10 },
+};
+// what the person is told when ai_check_access says no
+const ACCESS_ANSWERS = {
+  not_registered: [401, 'כדי להשתמש בעוזר העסקי צריך להירשם. זה לוקח דקה.'],
+  no_consent: [403, 'כדי להמשיך צריך לאשר קבלת עדכונים'],
+  bot_daily_quota: [429, 'הגעת למכסת ההודעות היומית. אפשר לחזור מחר.'],
+};
 
 const json = (statusCode, obj) => ({ statusCode, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body: JSON.stringify(obj) });
 
@@ -148,7 +157,22 @@ function validatePlan(o) {
 // ---------------------------------------------------------------------------------------------------------------
 // Claude
 // ---------------------------------------------------------------------------------------------------------------
-async function callClaude({ model, system, messages, schema, maxTokens, effort, thinkingOff }) {
+// adds one Claude answer to the message's meter (a retry inside the same message is added to the same row)
+function addUsage(meter, model, usage) {
+  if (!meter || !usage) return;
+  const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+  const input = n(usage.input_tokens), write = n(usage.cache_creation_input_tokens), read = n(usage.cache_read_input_tokens), output = n(usage.output_tokens);
+  const price = PRICES[model];
+  meter.calls += 1;
+  meter.model = model;
+  meter.inputTokens += input + write + read;
+  meter.outputTokens += output;
+  if (!price) { meter.unpriced = true; return; }
+  meter.cost += (input * price.input + write * price.cacheWrite + read * price.cacheRead + output * price.output) / 1e6;
+}
+const newMeter = () => ({ calls: 0, model: '', inputTokens: 0, outputTokens: 0, cost: 0, unpriced: false });
+
+async function callClaude({ model, system, messages, schema, maxTokens, effort, thinkingOff, meter }) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) { const e = new Error('no key'); e.code = 'no_key'; throw e; }
   const build = (tuned) => {
@@ -205,6 +229,7 @@ async function callClaude({ model, system, messages, schema, maxTokens, effort, 
   console.log(`[assistant-chat] claude ${model} status=${r.status} tuned=${tuned} ms=${Date.now() - t0}`);
   if (!r.ok) throw fail(kind || 'claude_http', r.status);
   const data = await r.json();
+  addUsage(meter, model, data.usage);   // before the checks below: a refused or cut answer is still paid for
   if (data.stop_reason === 'refusal') { const e = new Error('refusal'); e.code = 'refusal'; throw e; }
   if (data.stop_reason === 'max_tokens') { const e = new Error('truncated'); e.code = 'truncated'; throw e; }
   const block = (data.content || []).find((b) => b.type === 'text');
@@ -245,6 +270,35 @@ async function sbPatch(env, table, filter, patch) {
   if (!r.ok) throw new Error('patch HTTP ' + r.status);
 }
 
+async function sbRpc(env, name, args) {
+  const r = await fetch(`${env.url}/rest/v1/rpc/${name}`, { method: 'POST', headers: env.headers, body: JSON.stringify(args) });
+  if (!r.ok) throw new Error(`rpc ${name} HTTP ${r.status}`);
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+
+// The decision itself lives in the database. Returns { allowed, reason, plan }, or null when it cannot be read
+// (then Claude is not called).
+async function checkAccess(env, userId) {
+  try {
+    const rows = await sbRpc(env, 'ai_check_access', { p_user_id: userId, p_tool: 'bot' });
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    return row && typeof row.allowed === 'boolean' ? row : null;
+  } catch (e) { console.error('[assistant-chat] access check failed:', e && e.message); return null; }
+}
+
+// one row per message that reached Claude. Never throws: the person already has an answer.
+async function logAiUsage(env, userId, meter) {
+  if (meter.unpriced) console.error('[assistant-chat] no price for model', meter.model, '- cost not recorded');
+  try {
+    await sbRpc(env, 'ai_log_usage', {
+      p_user_id: userId, p_tool: 'bot', p_guide_run_id: null, p_step: 'bot_message', p_model: meter.model,
+      p_input_tokens: meter.inputTokens, p_output_tokens: meter.outputTokens,
+      p_cost_usd: meter.unpriced ? null : Number(meter.cost.toFixed(8)),
+    });
+  } catch (e) { console.error('[assistant-chat] ai_log_usage failed:', e && e.message); }
+}
+
 async function identify(env, event) {
   const h = event.headers || {};
   const auth = String(h.authorization || h.Authorization || '');
@@ -253,14 +307,10 @@ async function identify(env, event) {
     try {
       const r = await fetch(`${env.url}/auth/v1/user`, { headers: { apikey: env.key, Authorization: 'Bearer ' + jwt } });
       if (r.ok) { const u = await r.json(); if (u && typeof u.id === 'string' && /^[0-9a-f-]{36}$/i.test(u.id)) return { userId: u.id }; }
-    } catch { /* treated as a guest */ }
+    } catch { /* treated as not signed in */ }
   }
-  const ip = String(h['x-nf-client-connection-ip'] || String(h['x-forwarded-for'] || '').split(',')[0] || h['client-ip'] || 'unknown').trim();
-  const ipHash = crypto.createHmac('sha256', env.key).update(ip).digest('hex').slice(0, 24);
-  return { userId: null, ipHash };
+  return { userId: null };
 }
-
-const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 // A message to the owner on Telegram when the assistant itself is broken. Stateless function: the "once an hour"
 // memory is a row in assistant_usage (subject "system", kind "alert"). Never throws.
@@ -289,8 +339,6 @@ exports.handler = async (event) => {
   const action = body.action === 'plan' ? 'plan' : 'message';
   const convId = body.conversation_id == null ? '' : String(body.conversation_id);
   if (convId && !/^[0-9a-f-]{36}$/i.test(convId)) return json(400, { error: 'הבקשה לא תקינה' });
-  const guestToken = body.guest_token == null ? '' : String(body.guest_token);
-  if (guestToken && !/^[A-Za-z0-9_-]{20,64}$/.test(guestToken)) return json(400, { error: 'הבקשה לא תקינה' });
   let text = '';
   if (action === 'message') {
     text = cleanText(body.text, MAX_TEXT);
@@ -304,42 +352,50 @@ exports.handler = async (event) => {
   // The usage row is written while the model thinks (not before it), and always awaited in `finally`:
   // each round trip to the database costs ~0.7s from here, and the whole function must stay well under 10s.
   let usageP = Promise.resolve();
+  // the cost row: started as soon as Claude answered (in parallel with saving), and awaited in `finally`
+  const meter = newMeter();
+  let userId = null, costP = null;
+  const logCost = () => costP || (meter.calls ? (costP = logAiUsage(env, userId, meter)) : Promise.resolve());
+  const refuse = (code) => {
+    const [status, error] = ACCESS_ANSWERS[code] || [403, 'אי אפשר להשתמש בעוזר כרגע'];
+    return json(status, { error, code });
+  };
   try {
     const who = await identify(env, event);
-    const isUser = !!who.userId;
-    if (!isUser && !guestToken) return json(400, { error: 'הבקשה לא תקינה' });
-    const subject = isUser ? who.userId : 'ip:' + who.ipHash;
+    if (!who.userId) return refuse('not_registered');
+    userId = who.userId;
+    const subject = userId;
 
-    // ---- usage limits, the conversation and the owner's instructions: one parallel round trip ----
+    // ---- access, usage limits, the conversation and the owner's instructions: one parallel round trip ----
     const dayAgo = encodeURIComponent(new Date(Date.now() - 24 * 3600 * 1000).toISOString());
-    const [used, total, convRows, cfgRows] = await Promise.all([
+    const [access, used, total, convRows, cfgRows] = await Promise.all([
+      checkAccess(env, userId),
       sbCount(env, `assistant_usage?select=id&created_at=gte.${dayAgo}&subject=eq.${encodeURIComponent(subject)}`),
       sbCount(env, `assistant_usage?select=id&created_at=gte.${dayAgo}`),
       convId ? sbGet(env, `assistant_conversations?id=eq.${convId}&select=*`) : Promise.resolve([]),
       sbGet(env, 'assistant_config?id=eq.1&select=guidelines,question_bank,examples').catch(() => []),
     ]);
-    if (used >= (isUser ? USER_PER_DAY : GUEST_PER_DAY)) {
-      return json(429, { error: isUser ? 'הגעת למגבלה היומית של ההודעות. אפשר להמשיך מחר' : 'הגעתם למגבלה היומית. הירשמו חינם כדי להמשיך', code: isUser ? 'daily_limit' : 'guest_limit' });
-    }
+    if (!access) return json(503, { error: 'העוזר לא זמין כרגע. נסו שוב בעוד רגע', code: 'access_check' });
+    // writing the plan is not stopped by the daily quota: whoever finished the questions gets the result
+    if (!access.allowed && !(action === 'plan' && access.reason === 'bot_daily_quota')) return refuse(access.reason);
+    if (used >= USER_PER_DAY) return json(429, { error: 'הגעת למגבלה היומית של ההודעות. אפשר להמשיך מחר', code: 'daily_limit' });
     if (total >= TOTAL_PER_DAY) return json(429, { error: 'העוזר עמוס כרגע. נסו שוב מחר', code: 'busy' });
 
     // ---- the conversation: check it belongs to this caller, or start one ----
     let conv = null;
     if (convId) {
       conv = convRows[0] || null;
-      const mine = conv && (isUser ? conv.user_id === who.userId : (conv.user_id == null && conv.guest_hash === sha256(guestToken)));
-      if (!mine) return json(404, { error: 'השיחה לא נמצאה. אפשר להתחיל שיחה חדשה', code: 'not_found' });
+      if (!conv || conv.user_id !== userId) return json(404, { error: 'השיחה לא נמצאה. אפשר להתחיל שיחה חדשה', code: 'not_found' });
     }
     if (!conv) {
       if (action === 'plan') return json(404, { error: 'השיחה לא נמצאה. אפשר להתחיל שיחה חדשה', code: 'not_found' });
-      const created = await sbInsert(env, 'assistant_conversations', { user_id: isUser ? who.userId : null, guest_hash: isUser ? null : sha256(guestToken), messages: [] }, true);
+      const created = await sbInsert(env, 'assistant_conversations', { user_id: userId, messages: [] }, true);
       conv = created[0];
     }
     if (conv.status === 'locked') return json(403, { error: 'השיחה הזאת נסגרה. אפשר להתחיל שיחה חדשה', code: 'locked', conversation_id: conv.id });
-    if (!isUser && conv.status === 'done' && action === 'message') return json(403, { error: 'התוכנית מוכנה. כדי להמשיך לשוחח הירשמו חינם', code: 'guest_done', conversation_id: conv.id });
     const messages = Array.isArray(conv.messages) ? conv.messages : [];
-    if (action === 'message' && messages.length >= (isUser ? MAX_MESSAGES_USER : MAX_MESSAGES_GUEST)) {
-      return json(403, { error: isUser ? 'השיחה ארוכה מדי. אפשר להתחיל שיחה חדשה' : 'סיימנו את השיחה הזאת. הירשמו חינם כדי להמשיך', code: 'too_long', conversation_id: conv.id });
+    if (action === 'message' && messages.length >= MAX_MESSAGES_USER) {
+      return json(403, { error: 'השיחה ארוכה מדי. אפשר להתחיל שיחה חדשה', code: 'too_long', conversation_id: conv.id });
     }
 
     const cfg = cfgRows[0] || {};
@@ -358,13 +414,14 @@ exports.handler = async (event) => {
           model: process.env.ASSISTANT_MODEL_PLAN || MODEL_PLAN_DEFAULT,
           system: PLAN_RULES + ownerBlock({ guidelines: cfg.guidelines, examples: cfg.examples }),
           messages: [{ role: 'user', content: '<transcript>\n' + transcript + '\n</transcript>\nכתוב את התוכנית.' }],
-          schema: PLAN_SCHEMA, maxTokens: 1500, effort: 'low', thinkingOff: false,
+          schema: PLAN_SCHEMA, maxTokens: 1500, effort: 'low', thinkingOff: false, meter,
         });
         plan = validatePlan(out);
       }
+      logCost();
       if (!plan) return json(502, { error: 'לא הצלחתי להכין את התוכנית. נסו שוב', code: 'bad_output', conversation_id: conv.id });
       await sbPatch(env, 'assistant_conversations', `id=eq.${conv.id}`, { status: 'done', result: plan, updated_at: now });
-      return json(200, { conversation_id: conv.id, kind: 'plan', result: plan, can_continue: isUser });
+      return json(200, { conversation_id: conv.id, kind: 'plan', result: plan, can_continue: true });
     }
 
     // =============================== one conversation turn (the small model) ===============================
@@ -378,9 +435,10 @@ exports.handler = async (event) => {
       out = validateChatOutput(await callClaude({
         model: process.env.ASSISTANT_MODEL_CHAT || MODEL_CHAT_DEFAULT,
         system: buildChatSystem(cfg),
-        messages: apiMessages, schema: CHAT_SCHEMA, maxTokens: 600, effort: 'low', thinkingOff: true,
+        messages: apiMessages, schema: CHAT_SCHEMA, maxTokens: 600, effort: 'low', thinkingOff: true, meter,
       }));
     }
+    logCost();
     if (!out) return json(502, { error: 'לא הצלחתי לענות. נסו שוב', code: 'bad_output', conversation_id: conv.id });
 
     // the server decides what the model is allowed to return at this stage
@@ -432,7 +490,7 @@ exports.handler = async (event) => {
     if (err && err.name === 'AbortError') return json(504, { error: 'לקח יותר מדי זמן. נסו שוב', code: 'timeout' });
     return json(500, { error: 'משהו השתבש, נסו שוב בעוד רגע', code: 'error' });
   } finally {
-    await usageP;
+    await Promise.all([usageP, logCost()]);
   }
 };
 
@@ -442,4 +500,7 @@ exports.validatePlan = validatePlan;
 exports.buildChatSystem = buildChatSystem;
 exports.turnNote = turnNote;
 exports.cleanText = cleanText;
-exports.LIMITS = { MAX_QUESTION_TURNS, GUEST_PER_DAY, USER_PER_DAY, TOTAL_PER_DAY, OFF_TOPIC_LOCK, MAX_TEXT, MAX_BODY };
+exports.PRICES = PRICES;
+exports.addUsage = addUsage;
+exports.newMeter = newMeter;
+exports.LIMITS = { MAX_QUESTION_TURNS, USER_PER_DAY, TOTAL_PER_DAY, OFF_TOPIC_LOCK, MAX_TEXT, MAX_BODY };

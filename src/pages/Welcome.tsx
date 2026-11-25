@@ -120,7 +120,7 @@ const Welcome = () => {
                 השאירו פרטים ואחזור אליכם
               </Button>
               <Button size="lg" variant="outline" asChild>
-                <Link to="/assistant">נסו את העוזר העסקי בחינם</Link>
+                <Link to="/assistant">העוזר העסקי, בחינם לנרשמים</Link>
               </Button>
               <Button size="lg" variant="outline" asChild>
                 <Link to="/auth?mode=signup&redirect=/assistant">הרשמה חינם</Link>

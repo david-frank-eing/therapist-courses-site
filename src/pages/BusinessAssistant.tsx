@@ -11,8 +11,8 @@ import { MyConversations } from "@/components/assistant/MyConversations";
 import { clearPending, insertPlan, loadPending, type ConversationRow } from "@/lib/assistant";
 import { trackPage } from "@/lib/track";
 
-// "/assistant" (M51): "העוזר העסקי לקליניקה". Open to guests too (they finish a conversation and get the result free);
-// a signed-in user also gets "השיחות שלי" and "התוכניות שלי". The assistant itself runs on the server (assistant-chat).
+// "/assistant" (M51): "העוזר העסקי לקליניקה". The page is public, using the assistant needs an account (free for
+// registered users); a signed-in user also gets "השיחות שלי" and "התוכניות שלי". It runs on the server (assistant-chat).
 
 type Tab = "chat" | "conversations" | "plans";
 
@@ -27,7 +27,7 @@ const BusinessAssistant = () => {
 
   useEffect(() => { trackPage("assistant"); }, []);
 
-  // a guest who saved the plan and then signed up / logged in: offer to save it (never silently)
+  // a plan that was kept in this browser before sign-up was required: offer to save it (never silently)
   useEffect(() => { if (user) setPending(loadPending()); }, [user]);
 
   const newChat = () => { setOpened(null); setChatKey((k) => k + 1); setTab("chat"); };
@@ -61,7 +61,7 @@ const BusinessAssistant = () => {
       <main className="container max-w-3xl py-8 md:py-12 space-y-6">
         <div className="text-center space-y-2">
           <h1 className="text-3xl md:text-4xl font-extrabold text-foreground">העוזר העסקי לקליניקה</h1>
-          <p className="text-muted-foreground">איפה למצוא את הלקוחות הראשונים שלי? כמה שאלות קצרות, ואתם מקבלים ערוץ אחד להתחיל ממנו, שלוש פעולות לשבוע ונוסח לפנייה הראשונה. בחינם.</p>
+          <p className="text-muted-foreground">איפה למצוא את הלקוחות הראשונים שלי? כמה שאלות קצרות, ואתם מקבלים ערוץ אחד להתחיל ממנו, שלוש פעולות לשבוע ונוסח לפנייה הראשונה. בחינם לנרשמים.</p>
         </div>
 
         {user && pending && (

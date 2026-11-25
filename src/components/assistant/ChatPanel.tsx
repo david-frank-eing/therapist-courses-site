@@ -2,18 +2,20 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Plus, Send } from "lucide-react";
 import {
-  AssistantError, clearPending, insertPlan, requestPlan, savePending, sendMessage,
+  AssistantError, clearPending, insertPlan, optInToUpdates, requestPlan, sendMessage,
   type ConversationRow, type PlanResult, type ReplyKind,
 } from "@/lib/assistant";
 import { PlanView } from "./PlanView";
 
 // The conversation (K47). The assistant asks one question at a time (3 to 5), then returns the plan (K48).
-// A guest finishes the conversation and gets the result free; "save my plan" sends him to sign up / log in and the
-// plan waits in this browser. A signed-in user saves it straight to his account and can keep talking afterwards.
+// Free for registered users: a guest sees the sign-up card instead of typing. The server decides on every call
+// (registration, marketing consent, daily quota) and this panel shows its answer; after the consent checkbox is
+// ticked, the conversation continues from the exact point where it stopped.
 
 interface Bubble { role: "user" | "assistant"; text: string; kind?: ReplyKind }
 
@@ -21,6 +23,13 @@ const WELCOME: Bubble = {
   role: "assistant",
   text: "שלום, אני העוזר העסקי לקליניקה. נתחיל בשאלה: איפה למצוא את הלקוחות הראשונים שלכם? ספרו לי במשפט או שניים על הקליניקה שלכם ועל מה שמטריד אתכם, ואמשיך משם.",
 };
+
+// the exact wording the person agrees to. Changing it requires a new version in netlify/functions/ai-opt-in.js
+export const CONSENT_TEXT = "אני מאשר/ת לקבל מ״הכל בידיים״ עדכונים, מידע ותוכן שיווקי במייל ובוואטסאפ. אפשר להסיר את עצמי בכל רגע. השימוש בכלים החינמיים באתר מיועד לנרשמים לעדכונים.";
+const REGISTER_TEXT = "כדי להשתמש בעוזר העסקי צריך להירשם. זה לוקח דקה.";
+
+// what was stopped by the consent check, to be sent again after the box is ticked
+type Held = { kind: "message"; text: string } | { kind: "plan"; id: string };
 
 const STARTERS = [
   "אני מטפל/ת חדש/ה ואין לי עדיין לקוחות",
@@ -51,14 +60,18 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
   const [planning, setPlanning] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const [guestEnded, setGuestEnded] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);     // the server did not recognise the session
+  const [held, setHeld] = useState<Held | null>(null);   // waiting for the marketing consent
+  const [agreeing, setAgreeing] = useState(false);
+  const [quotaDone, setQuotaDone] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [bubbles.length, result, planning]);
 
   const lastKind = bubbles[bubbles.length - 1]?.kind;
   const canMakePlan = !result && lastKind === "ready" && !planning && !!convId;
-  const inputDisabled = busy || planning || locked || (!userId && (!!result || guestEnded)) || canMakePlan;
+  const needsAccount = !userId || signedOut;
+  const inputDisabled = busy || planning || locked || needsAccount || !!held || quotaDone || canMakePlan;
   const started = bubbles.length > 1;
 
   const doPlan = async (id: string) => {
@@ -66,20 +79,24 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
     setError("");
     try {
       const r = await requestPlan(id);
-      if (r.result) {
-        setResult(r.result);
-        if (!userId) savePending(r.result, id); // so a guest who leaves does not lose it
-      }
+      if (r.result) setResult(r.result);
     } catch (e) {
+      const code = e instanceof AssistantError ? e.code : "error";
+      if (code === "not_registered") { setSignedOut(true); return; }
+      if (code === "no_consent") { setHeld({ kind: "plan", id }); return; }
       setError(e instanceof AssistantError ? e.message : "לא הצלחתי להכין את התוכנית. נסו שוב");
     } finally {
       setPlanning(false);
     }
   };
 
-  const send = async (raw: string) => {
+  const send = (raw: string) => {
     const t = raw.trim();
     if (t.length < 2 || inputDisabled) return;
+    return deliver(t);
+  };
+
+  const deliver = async (t: string) => {
     setBubbles((b) => [...b, { role: "user", text: t }]);
     setInput("");
     setOptions([]);
@@ -101,11 +118,34 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
       setInput(t);
       const code = e instanceof AssistantError ? e.code : "error";
       if (code === "locked") setLocked(true);
-      if (code === "guest_done" || code === "too_long" || code === "guest_limit") setGuestEnded(!userId);
+      if (code === "not_registered") { setSignedOut(true); return; }
+      if (code === "no_consent") { setHeld({ kind: "message", text: t }); return; }
+      if (code === "bot_daily_quota" || code === "daily_limit") setQuotaDone(true);
       setError(e instanceof Error ? e.message : "משהו השתבש, נסו שוב");
     } finally {
       setBusy(false);
     }
+  };
+
+  // ticking the box records the consent and continues from the same point
+  const agree = async () => {
+    if (!held || agreeing) return;
+    setAgreeing(true);
+    setError("");
+    try {
+      await optInToUpdates();
+    } catch (e) {
+      const code = e instanceof AssistantError ? e.code : "error";
+      if (code === "not_registered") setSignedOut(true);
+      else setError(e instanceof Error ? e.message : "לא הצלחנו לשמור את האישור. נסו שוב");
+      setAgreeing(false);
+      return;
+    }
+    const next = held;
+    setHeld(null);
+    setAgreeing(false);
+    if (next.kind === "plan") await doPlan(next.id);
+    else await deliver(next.text);
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -113,12 +153,7 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
   };
 
   const save = async () => {
-    if (!result) return;
-    if (!userId) {
-      savePending(result, convId);
-      navigate("/auth?redirect=/assistant");
-      return;
-    }
+    if (!result || !userId) return;
     try {
       await insertPlan(userId, result, convId);
       clearPending();
@@ -160,7 +195,7 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
           )}
         </div>
 
-        {!started && !busy && (
+        {!started && !busy && !needsAccount && !held && !quotaDone && (
           <div className="flex flex-wrap gap-2 pt-1">
             {STARTERS.map((s) => (
               <Button key={s} type="button" variant="outline" size="sm" onClick={() => void send(s)}>{s}</Button>
@@ -175,17 +210,26 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
           </div>
         )}
 
-        {canMakePlan && (
+        {canMakePlan && !held && !needsAccount && (
           <div className="pt-1">
             <Button type="button" variant="cta" onClick={() => convId && void doPlan(convId)}>הכינו לי את התוכנית</Button>
           </div>
         )}
         {error && <p role="alert" className="text-sm text-destructive text-right">{error}</p>}
-        {!userId && guestEnded && (
-          <div className="rounded-lg border border-brand-orange/40 bg-brand-orange/5 p-4 text-right space-y-2" role="status" data-testid="guest-register">
-            <p className="font-medium text-foreground">כדי להמשיך לשוחח עם העוזר הירשמו חינם.</p>
-            <p className="text-sm text-muted-foreground">אחרי ההרשמה אפשר לשוחח בחופשיות, ותוכנית שכבר קיבלתם תחכה לכם ותישמר בחשבון.</p>
-            <Button type="button" variant="cta" onClick={() => navigate("/auth?redirect=/assistant")}>הרשמה חינם</Button>
+        {needsAccount && (
+          <div className="rounded-lg border border-brand-orange/40 bg-brand-orange/5 p-4 text-right space-y-3" role="status" data-testid="gate-register">
+            <p className="font-medium text-foreground">{REGISTER_TEXT}</p>
+            <Button type="button" variant="cta" onClick={() => navigate("/auth?mode=signup&redirect=/assistant")}>הרשמה או התחברות</Button>
+          </div>
+        )}
+        {held && !needsAccount && (
+          <div className="rounded-lg border border-brand-orange/40 bg-brand-orange/5 p-4 text-right space-y-2" dir="rtl" data-testid="gate-consent">
+            <div className="flex items-start gap-3">
+              <Checkbox id="assistant-consent" className="mt-1 h-5 w-5 rounded-[4px]" checked={agreeing} disabled={agreeing} onCheckedChange={(v) => { if (v === true) void agree(); }} />
+              <label htmlFor="assistant-consent" className="text-sm leading-relaxed text-foreground cursor-pointer">{CONSENT_TEXT}</label>
+            </div>
+            {/* a new tab, so the conversation on this screen is not lost */}
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-block mr-7 text-sm underline text-muted-foreground">מדיניות הפרטיות</a>
           </div>
         )}
 
@@ -200,7 +244,7 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
               maxLength={1000}
               rows={2}
               disabled={inputDisabled}
-              placeholder={result ? (userId ? "אפשר להמשיך ולשאול על התוכנית" : "להמשך שיחה הירשמו חינם") : "כתבו כאן"}
+              placeholder={result ? "אפשר להמשיך ולשאול על התוכנית" : "כתבו כאן"}
               aria-label="ההודעה שלכם"
             />
             <Button type="button" variant="cta" onClick={() => void send(input)} disabled={inputDisabled || input.trim().length < 2} aria-label="שליחה">
@@ -222,10 +266,7 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
             {saved ? (
               <p className="text-emerald-700 font-medium">נשמרה בחשבון שלכם. אפשר למצוא אותה בלשונית &quot;התוכניות שלי&quot;.</p>
             ) : (
-              <>
-                <Button type="button" variant="cta" size="lg" onClick={save}>שמור את התוכנית שלי</Button>
-                {!userId && <p className="text-sm text-muted-foreground">ההרשמה חינם. התוכנית תחכה לכם אחרי ההתחברות, ואפשר יהיה לחזור, לערוך ולהמשיך לשוחח.</p>}
-              </>
+              <Button type="button" variant="cta" size="lg" onClick={save}>שמור את התוכנית שלי</Button>
             )}
           </div>
         </Card>

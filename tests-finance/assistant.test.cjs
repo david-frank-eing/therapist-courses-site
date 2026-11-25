@@ -97,7 +97,7 @@ test('the system prompt keeps the business-only rule and puts the owner text aft
 // ------------------------------------------------------------------ the function, with a fake database and a fake model
 const SB = 'https://db.example';
 function fakeWorld({ modelChat, modelPlan, counts = {} } = {}) {
-  const w = { convs: {}, usage: [], claude: [], telegram: [], claudeFail: null, cfg: { guidelines: '', question_bank: '', examples: '' }, logged: [], modelChat, modelPlan };
+  const w = { convs: {}, usage: [], claude: [], telegram: [], claudeFail: null, rpc: [], access: { allowed: true, reason: 'ok', plan: 'free' }, usageTokens: { input_tokens: 1000, output_tokens: 100 }, cfg: { guidelines: '', question_bank: '', examples: '' }, logged: [], modelChat, modelPlan };
   w.fetch = async (url, opt = {}) => {
     url = String(url);
     const method = opt.method || 'GET';
@@ -114,12 +114,18 @@ function fakeWorld({ modelChat, modelPlan, counts = {} } = {}) {
       }
       const isPlan = body.output_config.format.schema.properties.actions;
       const out = (isPlan ? w.modelPlan : w.modelChat)(body);
-      return ok({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(out) }] });
+      return ok({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(out) }], usage: w.usageTokens });
     }
     if (url.includes('/auth/v1/user')) {
       const t = /Bearer (.+)/.exec(opt.headers.Authorization)[1];
       const m = /^jwt-(.+)$/.exec(t);
       return m ? ok({ id: m[1] }) : { ok: false, status: 401, headers: { get: () => null }, json: async () => ({}) };
+    }
+    if (url.includes('/rest/v1/rpc/')) {
+      const name = url.split('/rpc/')[1];
+      w.rpc.push({ name, args: JSON.parse(opt.body), auth: opt.headers.Authorization });
+      const data = name === 'ai_check_access' ? (w.access ? [w.access] : []) : null;
+      return { ...ok(data), text: async () => (data == null ? '' : JSON.stringify(data)) };
     }
     if (url.includes('/rest/v1/assistant_usage')) {
       if (method === 'POST') { [].concat(JSON.parse(opt.body)).forEach((r) => w.usage.push(r)); return ok(null); }
@@ -155,8 +161,9 @@ async function withWorld(world, body) {
   }
 }
 
-const GT = 'g'.repeat(24);
-const post = (b, jwt) => handler({ httpMethod: 'POST', headers: { 'x-nf-client-connection-ip': '9.9.9.9', ...(jwt ? { authorization: 'Bearer ' + jwt } : {}) }, body: JSON.stringify(b) });
+const UID = '11111111-1111-1111-1111-111111111111';
+// a signed-in user unless jwt is null (a guest)
+const post = (b, jwt = 'jwt-' + UID) => handler({ httpMethod: 'POST', headers: { 'x-nf-client-connection-ip': '9.9.9.9', ...(jwt ? { authorization: 'Bearer ' + jwt } : {}) }, body: JSON.stringify(b) });
 const q = (text = 'מה התחום שלכם?') => ({ kind: 'question', text, options: ['א', 'ב'] });
 const PLAN = { business_summary: 'סיכום', channel: 'חברים וקהילה', why: 'כי', actions: ['א', 'ב', 'ג'], outreach_message: 'שלום', next_step: 'להתקשר' };
 
@@ -167,9 +174,8 @@ test('bad requests are refused before any database or model call', async () => {
     assert.strictEqual((await handler({ httpMethod: 'GET' })).statusCode, 405);
     assert.strictEqual((await handler({ httpMethod: 'POST', body: 'x'.repeat(LIMITS.MAX_BODY + 1) })).statusCode, 413);
     assert.strictEqual((await handler({ httpMethod: 'POST', body: '{nope' })).statusCode, 400);
-    assert.strictEqual((await post({ action: 'message', text: 'a', guest_token: GT })).statusCode, 400, 'too short');
-    assert.strictEqual((await post({ action: 'message', text: 'שלום', conversation_id: 'not-a-uuid', guest_token: GT })).statusCode, 400);
-    assert.strictEqual((await post({ action: 'message', text: 'שלום', guest_token: 'short' })).statusCode, 400);
+    assert.strictEqual((await post({ action: 'message', text: 'a' })).statusCode, 400, 'too short');
+    assert.strictEqual((await post({ action: 'message', text: 'שלום', conversation_id: 'not-a-uuid' })).statusCode, 400);
   } finally { global.fetch = realFetch; }
 });
 
@@ -178,42 +184,37 @@ test('without the model key the assistant says it is unavailable (and calls noth
   global.fetch = () => { throw new Error('no network expected'); };
   Object.assign(process.env, { SUPABASE_URL: SB, SUPABASE_SERVICE_KEY: 'svc' });
   delete process.env.ANTHROPIC_API_KEY;
-  try { assert.strictEqual((await post({ action: 'message', text: 'שלום', guest_token: GT })).statusCode, 503); }
+  try { assert.strictEqual((await post({ action: 'message', text: 'שלום' })).statusCode, 503); }
   finally { global.fetch = realFetch; delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; }
 });
 
-test('a guest conversation: question, stored history, the small model for the chat and the strong one for the plan', async () => {
+test('a conversation: question, stored history, the small model for the chat and the strong one for the plan', async () => {
   const w = fakeWorld({ modelChat: () => q(), modelPlan: () => PLAN });
   w.cfg = { guidelines: 'GUIDE-ZZ', question_bank: '', examples: '' };
   await withWorld(w, async () => {
     process.env.ASSISTANT_MODEL_PLAN = 'plan-model-x';
-    const r1 = JSON.parse((await post({ action: 'message', text: 'אני מטפלת חדשה', guest_token: GT })).body);
+    const r1 = JSON.parse((await post({ action: 'message', text: 'אני מטפלת חדשה' })).body);
     assert.strictEqual(r1.kind, 'question');
     assert.ok(r1.conversation_id);
     assert.strictEqual(w.claude[0].model, 'claude-haiku-5-5');
     assert.ok(w.claude[0].system[0].text.includes('GUIDE-ZZ'), 'the owner guidelines reach the model');
     assert.ok(!w.claude[0].tool_choice, 'no forced tool use (rejected by these models)');
     const conv = w.convs[r1.conversation_id];
-    assert.strictEqual(conv.user_id, null);
-    assert.strictEqual(conv.guest_hash, crypto.createHash('sha256').update(GT).digest('hex'), 'only a hash of the guest token is stored');
+    assert.strictEqual(conv.user_id, UID);
     assert.deepStrictEqual(conv.messages.map(m => m.role), ['user', 'assistant']);
     assert.strictEqual(w.usage.length, 1);
-    assert.ok(w.usage[0].subject.startsWith('ip:') && !w.usage[0].subject.includes('9.9.9.9'), 'the address is never stored');
+    assert.strictEqual(w.usage[0].subject, UID);
 
     // the plan is refused until the assistant said it is ready
-    assert.strictEqual((await post({ action: 'plan', conversation_id: r1.conversation_id, guest_token: GT })).statusCode, 409);
+    assert.strictEqual((await post({ action: 'plan', conversation_id: r1.conversation_id })).statusCode, 409);
     w.modelChat = () => ({ kind: 'ready', text: 'מכין תוכנית', options: [] });
-    const r2 = JSON.parse((await post({ action: 'message', text: 'בבית, שעתיים בשבוע', conversation_id: r1.conversation_id, guest_token: GT })).body);
+    const r2 = JSON.parse((await post({ action: 'message', text: 'בבית, שעתיים בשבוע', conversation_id: r1.conversation_id })).body);
     assert.strictEqual(r2.kind, 'ready');
-    const p = JSON.parse((await post({ action: 'plan', conversation_id: r1.conversation_id, guest_token: GT })).body);
+    const p = JSON.parse((await post({ action: 'plan', conversation_id: r1.conversation_id })).body);
     assert.strictEqual(p.kind, 'plan');
     assert.strictEqual(p.result.actions.length, 3);
     assert.strictEqual(w.claude[w.claude.length - 1].model, 'plan-model-x', 'the plan uses the plan model');
     assert.strictEqual(w.convs[r1.conversation_id].status, 'done');
-    // a guest cannot keep chatting after the result
-    const more = await post({ action: 'message', text: 'עוד שאלה', conversation_id: r1.conversation_id, guest_token: GT });
-    assert.strictEqual(more.statusCode, 403);
-    assert.strictEqual(JSON.parse(more.body).code, 'guest_done');
   });
 });
 
@@ -222,7 +223,7 @@ test('after five answers the server moves on to the plan even if the model keeps
   await withWorld(w, async () => {
     let id, last;
     for (let i = 0; i < LIMITS.MAX_QUESTION_TURNS; i++) {
-      last = JSON.parse((await post({ action: 'message', text: 'תשובה מספר ' + i, conversation_id: id, guest_token: GT })).body);
+      last = JSON.parse((await post({ action: 'message', text: 'תשובה מספר ' + i, conversation_id: id })).body);
       id = last.conversation_id;
     }
     assert.strictEqual(last.kind, 'ready');
@@ -234,14 +235,14 @@ test('off-topic messages are turned down, counted three times, and the third loc
   await withWorld(w, async () => {
     let id, r;
     for (let i = 0; i < LIMITS.OFF_TOPIC_LOCK; i++) {
-      r = JSON.parse((await post({ action: 'message', text: 'מה מזג האוויר ' + i, conversation_id: id, guest_token: GT })).body);
+      r = JSON.parse((await post({ action: 'message', text: 'מה מזג האוויר ' + i, conversation_id: id })).body);
       id = r.conversation_id;
     }
     assert.strictEqual(r.locked, true);
     assert.strictEqual(w.convs[id].status, 'locked');
     assert.strictEqual(w.convs[id].turns, 0, 'off-topic messages are not answers');
     assert.strictEqual(w.usage.length, LIMITS.OFF_TOPIC_LOCK * 3, 'each off-topic message counts 3 times against the limit');
-    const again = await post({ action: 'message', text: 'שוב', conversation_id: id, guest_token: GT });
+    const again = await post({ action: 'message', text: 'שוב', conversation_id: id });
     assert.strictEqual(again.statusCode, 403);
     assert.strictEqual(JSON.parse(again.body).code, 'locked');
     assert.ok(w.convs[id].messages.some(m => m.topic === false), 'off-topic messages are marked for the admin');
@@ -253,9 +254,9 @@ test('a signed-in user keeps talking after the plan; a question or ready from th
   await withWorld(w, async () => {
     const uid = '11111111-1111-1111-1111-111111111111';
     w.modelChat = () => ({ kind: 'ready', text: 'מוכן', options: [] });
-    const r1 = JSON.parse((await post({ action: 'message', text: 'שלום, יש לי קליניקה', guest_token: GT }, 'jwt-' + uid)).body);
+    const r1 = JSON.parse((await post({ action: 'message', text: 'שלום, יש לי קליניקה' }, 'jwt-' + uid)).body);
     assert.strictEqual(w.convs[r1.conversation_id].user_id, uid, 'the conversation belongs to the verified user');
-    assert.strictEqual(w.convs[r1.conversation_id].guest_hash, null);
+    assert.ok(!w.convs[r1.conversation_id].guest_hash);
     await post({ action: 'plan', conversation_id: r1.conversation_id }, 'jwt-' + uid);
     w.modelChat = () => ({ kind: 'question', text: 'עוד שאלה?', options: ['x'] });
     const r2 = JSON.parse((await post({ action: 'message', text: 'איך מתמחרים?', conversation_id: r1.conversation_id }, 'jwt-' + uid)).body);
@@ -264,28 +265,18 @@ test('a signed-in user keeps talking after the plan; a question or ready from th
   });
 });
 
-test('a conversation belongs to its owner only (other guest, other user, guest vs user)', async () => {
+test('a conversation belongs to its owner only', async () => {
   const w = fakeWorld({ modelChat: () => q() });
   await withWorld(w, async () => {
-    const a = '11111111-1111-1111-1111-111111111111', b = '22222222-2222-2222-2222-222222222222';
-    const own = JSON.parse((await post({ action: 'message', text: 'שלום', guest_token: GT }, 'jwt-' + a)).body).conversation_id;
-    const peek = (body, jwt) => post({ action: 'message', text: 'מציץ', conversation_id: own, ...body }, jwt);
-    assert.strictEqual((await peek({}, 'jwt-' + b)).statusCode, 404, 'other user');
-    assert.strictEqual((await peek({ guest_token: 'h'.repeat(24) })).statusCode, 404, 'a guest cannot open a user conversation');
-    assert.strictEqual((await peek({ guest_token: GT })).statusCode, 404, 'not even with a token');
-    const guestConv = JSON.parse((await post({ action: 'message', text: 'שלום', guest_token: GT })).body).conversation_id;
-    assert.strictEqual((await post({ action: 'message', text: 'x1', conversation_id: guestConv, guest_token: 'h'.repeat(24) })).statusCode, 404, 'other guest');
-    assert.strictEqual((await post({ action: 'message', text: 'x2', conversation_id: guestConv }, 'jwt-' + a)).statusCode, 404, 'a user cannot open a guest conversation');
+    const b = '22222222-2222-2222-2222-222222222222';
+    const own = JSON.parse((await post({ action: 'message', text: 'שלום' })).body).conversation_id;
+    assert.strictEqual((await post({ action: 'message', text: 'מציץ', conversation_id: own }, 'jwt-' + b)).statusCode, 404, 'other user');
     assert.strictEqual((await post({ action: 'plan', conversation_id: own }, 'jwt-' + b)).statusCode, 404);
+    assert.strictEqual((await post({ action: 'message', text: 'מציץ', conversation_id: own }, null)).statusCode, 401, 'no account');
+    // an old guest conversation (no owner) is not opened by anyone
+    w.convs['33333333-3333-3333-3333-333333333333'] = { id: '33333333-3333-3333-3333-333333333333', user_id: null, status: 'open', messages: [] };
+    assert.strictEqual((await post({ action: 'message', text: 'x1', conversation_id: '33333333-3333-3333-3333-333333333333' })).statusCode, 404);
   });
-});
-
-test('a guest gets 10 calls a day and is sent to sign up after that', () => {
-  assert.strictEqual(LIMITS.GUEST_PER_DAY, 10);
-  const chat = read('src/components/assistant/ChatPanel.tsx');
-  assert.match(chat, /code === "guest_done" \|\| code === "too_long" \|\| code === "guest_limit"/);
-  assert.match(chat, /הרשמה חינם/);
-  assert.match(chat, /navigate\("\/auth\?redirect=\/assistant"\)/);
 });
 
 test('the admin list marks registered or guest, and filters by it', () => {
@@ -295,30 +286,21 @@ test('the admin list marks registered or guest, and filters by it', () => {
   assert.ok(!/user_id/.test(mgr.replace(/\/\/.*$/gm, '')), 'the admin screen code never asks for the identity (comments aside)');
 });
 
-test('limits: a guest 10 a day, a user 100 a day, the whole system 600 a day', async () => {
-  const uid = '11111111-1111-1111-1111-111111111111';
-  const w = fakeWorld({ modelChat: () => q(), counts: { ['ip:' + crypto.createHmac('sha256', 'svc').update('9.9.9.9').digest('hex').slice(0, 24)]: LIMITS.GUEST_PER_DAY } });
+test('limits: a user 100 a day, the whole system 600 a day (on top of the database quota)', async () => {
+  const w = fakeWorld({ modelChat: () => q(), counts: { [UID]: LIMITS.USER_PER_DAY - 1 } });
   await withWorld(w, async () => {
-    const g = await post({ action: 'message', text: 'שלום', guest_token: GT });
-    assert.strictEqual(g.statusCode, 429);
-    assert.strictEqual(JSON.parse(g.body).code, 'guest_limit');
-    assert.strictEqual(w.claude.length, 0, 'no model call once over the limit');
+    assert.strictEqual((await post({ action: 'message', text: 'שלום' })).statusCode, 200, 'the 100th message is allowed');
   });
-  const w2 = fakeWorld({ modelChat: () => q(), counts: { [uid]: LIMITS.USER_PER_DAY - 1 } });
-  await withWorld(w2, async () => {
-    assert.strictEqual((await post({ action: 'message', text: 'שלום', guest_token: GT }, 'jwt-' + uid)).statusCode, 200, 'the 100th message is allowed');
-    w2.usage.push({ subject: uid });
-    const w3counts = LIMITS.USER_PER_DAY;
-    const w3 = fakeWorld({ modelChat: () => q(), counts: { [uid]: w3counts } });
-    await withWorld(w3, async () => {
-      const r = await post({ action: 'message', text: 'שלום', guest_token: GT }, 'jwt-' + uid);
-      assert.strictEqual(r.statusCode, 429);
-      assert.strictEqual(JSON.parse(r.body).code, 'daily_limit');
-    });
+  const w3 = fakeWorld({ modelChat: () => q(), counts: { [UID]: LIMITS.USER_PER_DAY } });
+  await withWorld(w3, async () => {
+    const r = await post({ action: 'message', text: 'שלום' });
+    assert.strictEqual(r.statusCode, 429);
+    assert.strictEqual(JSON.parse(r.body).code, 'daily_limit');
+    assert.strictEqual(w3.claude.length, 0, 'no model call once over the limit');
   });
   const w4 = fakeWorld({ modelChat: () => q(), counts: { total: LIMITS.TOTAL_PER_DAY } });
   await withWorld(w4, async () => {
-    const r = await post({ action: 'message', text: 'שלום', guest_token: GT }, null);
+    const r = await post({ action: 'message', text: 'שלום' });
     assert.strictEqual(r.statusCode, 429);
     assert.strictEqual(JSON.parse(r.body).code, 'busy');
   });
@@ -328,7 +310,7 @@ test('a broken model answer is retried once, then reported; nothing the person w
   let calls = 0;
   const w = fakeWorld({ modelChat: () => { calls++; return { kind: 'nonsense' }; } });
   await withWorld(w, async () => {
-    const r = await post({ action: 'message', text: 'סוד-סודי-של-המטפלת', guest_token: GT });
+    const r = await post({ action: 'message', text: 'סוד-סודי-של-המטפלת' });
     assert.strictEqual(r.statusCode, 502);
     assert.strictEqual(calls, 2);
     assert.ok(!w.logged.join('\n').includes('סודי'), 'no conversation text in logs');
@@ -339,7 +321,7 @@ test('a broken model answer is retried once, then reported; nothing the person w
   const orig = w2.fetch;
   w2.fetch = async (u, o) => (String(u).startsWith('https://api.anthropic.com') ? { ok: false, status: 500, headers: { get: () => null }, json: async () => ({}) } : orig(u, o));
   await withWorld(w2, async () => {
-    const r = await post({ action: 'message', text: 'סוד-נוסף', guest_token: GT });
+    const r = await post({ action: 'message', text: 'סוד-נוסף' });
     assert.strictEqual(r.statusCode, 503, 'an API 500 is treated as a passing overload');
     assert.ok(!w2.logged.join('\n').includes('סוד-נוסף'));
   });
@@ -349,13 +331,13 @@ test('a passing overload is retried once; a lasting one is reported as busy', as
   const w = fakeWorld({ modelChat: () => q() });
   w.claudeFail = (n) => (n === 1 ? { status: 529, message: 'Overloaded' } : null);
   await withWorld(w, async () => {
-    assert.strictEqual((await post({ action: 'message', text: 'שלום עולם', guest_token: GT })).statusCode, 200, 'second try works');
+    assert.strictEqual((await post({ action: 'message', text: 'שלום עולם' })).statusCode, 200, 'second try works');
     assert.strictEqual(w.claude.length, 2);
   });
   const w2 = fakeWorld({ modelChat: () => q() });
   w2.claudeFail = () => ({ status: 429, message: 'rate limit' });
   await withWorld(w2, async () => {
-    const r = await post({ action: 'message', text: 'שלום עולם', guest_token: GT });
+    const r = await post({ action: 'message', text: 'שלום עולם' });
     assert.strictEqual(r.statusCode, 503);
     assert.strictEqual(JSON.parse(r.body).code, 'ai_busy');
     assert.strictEqual(w2.claude.length, 2, 'exactly one retry');
@@ -370,12 +352,12 @@ test('no credit or a bad key: the person sees "unavailable" and the owner gets o
     await withWorld(w, async () => {
       process.env.TELEGRAM_BOT_TOKEN = 't'; process.env.TELEGRAM_CHAT_ID = '1';
       try {
-        const r1 = await post({ action: 'message', text: 'שלום עולם', guest_token: GT });
+        const r1 = await post({ action: 'message', text: 'שלום עולם' });
         assert.strictEqual(r1.statusCode, 503);
         assert.strictEqual(JSON.parse(r1.body).code, 'unavailable');
         assert.strictEqual(w.telegram.length, 1, 'the owner was told');
         assert.ok(!/sk-|key/i.test(r1.body), 'nothing about the key reaches the visitor');
-        await post({ action: 'message', text: 'שוב', guest_token: GT });
+        await post({ action: 'message', text: 'שוב' });
         assert.strictEqual(w.telegram.length, 1, 'not again within the hour');
         assert.strictEqual(w.claude.length, failure.status === 400 ? 2 : 2, 'no pointless retries');
       } finally { delete process.env.TELEGRAM_BOT_TOKEN; delete process.env.TELEGRAM_CHAT_ID; }
@@ -392,7 +374,7 @@ test('the model rejecting the optional tuning parameters is retried once without
     return orig(u, o);
   };
   await withWorld(w, async () => {
-    const r = await post({ action: 'message', text: 'שלום עולם', guest_token: GT });
+    const r = await post({ action: 'message', text: 'שלום עולם' });
     assert.strictEqual(r.statusCode, 200);
     const second = w.claude[0];
     assert.ok(!second.thinking && !second.cache_control && !second.output_config.effort, 'plain retry');
@@ -419,10 +401,8 @@ test('/assistant is routed, open to guests in maintenance mode, linked from the 
   assert.match(read('src/pages/Admin.tsx'), /<AssistantManager \/>/);
 });
 
-test('guests save through sign-in (the plan waits in the browser), signed-in users save straight to their account', () => {
+test('plans are saved straight to the account; a plan that waited in the browser is offered, not saved silently', () => {
   const chat = read('src/components/assistant/ChatPanel.tsx');
-  assert.match(chat, /navigate\("\/auth\?redirect=\/assistant"\)/);
-  assert.match(chat, /savePending\(result, convId\)/);
   assert.match(chat, /insertPlan\(userId, result, convId\)/);
   assert.match(chat, /שמור את התוכנית שלי/);
   const page = read('src/pages/BusinessAssistant.tsx');
@@ -433,7 +413,7 @@ test('guests save through sign-in (the plan waits in the browser), signed-in use
 
 test('/welcome offers the assistant and a free sign-up that opens on the sign-up form', () => {
   const w = read('src/pages/Welcome.tsx');
-  assert.match(w, /<Link to="\/assistant">נסו את העוזר העסקי בחינם<\/Link>/);
+  assert.match(w, /<Link to="\/assistant">העוזר העסקי, בחינם לנרשמים<\/Link>/);
   assert.match(w, /<Link to="\/auth\?mode=signup&redirect=\/assistant">הרשמה חינם<\/Link>/);
   assert.match(read('src/pages/Auth.tsx'), /searchParams\.get\("mode"\) === "signup" \? "signup" : "login"/);
 });
@@ -496,7 +476,7 @@ test('the daily cleanup deletes conversations after 90 days and leaves saved pla
 test('a new member who lands on "coming soon" is offered the assistant, and the wording matches the business message', () => {
   const cs = read('src/pages/ComingSoon.tsx');
   assert.strictEqual((cs.match(/navigate\("\/assistant"\)/g) || []).length, 2, 'guest and waiting member both get the button');
-  assert.match(cs, /נסו את העוזר העסקי בחינם/);
+  assert.strictEqual((cs.match(/העוזר העסקי, בחינם לנרשמים/g) || []).length, 2);
   assert.match(cs, /<h1[^>]*>העוזר העסקי פתוח עכשיו<\/h1>/, 'the screen leads with the open assistant');
   assert.match(cs, /ייפתחו בקרוב/, 'and says plainly that the rest opens later');
   assert.ok(!/מחכים לאישור גישה|שלבי בנייה סופיים/.test(cs), 'no confusing "waiting for approval" wording');

@@ -26,13 +26,13 @@ export default function ComingSoon() {
         <img src="/logo.png" alt="הכול בידיים - מרכז מידע למטפלים במגע" className="h-20 w-auto mx-auto mb-6" />
         <h1 className="text-3xl font-bold mb-3">העוזר העסקי פתוח עכשיו</h1>
         <p className="text-muted-foreground text-lg mb-8">
-          כמה שאלות קצרות, ואתם מקבלים ערוץ אחד להתחיל ממנו, שלוש פעולות לשבוע ונוסח לפנייה הראשונה. בחינם.
+          כמה שאלות קצרות, ואתם מקבלים ערוץ אחד להתחיל ממנו, שלוש פעולות לשבוע ונוסח לפנייה הראשונה. בחינם לנרשמים.
         </p>
 
         {!user && (
           <div className="flex flex-col gap-3 items-center">
             <Button onClick={() => navigate("/assistant")} size="lg" variant="cta" className="px-8 w-full max-w-xs">
-              נסו את העוזר העסקי בחינם
+              העוזר העסקי, בחינם לנרשמים
             </Button>
             <Button onClick={() => navigate("/auth")} size="lg" variant="outline" className="px-8 w-full max-w-xs">
               כניסה לחשבון
@@ -50,7 +50,7 @@ export default function ComingSoon() {
         {isPending && (
           <div className="flex flex-col gap-3 items-center">
             <Button onClick={() => navigate("/assistant")} size="lg" variant="cta" className="px-8 w-full max-w-xs">
-              נסו את העוזר העסקי בחינם
+              העוזר העסקי, בחינם לנרשמים
             </Button>
             <Button
               variant="ghost"

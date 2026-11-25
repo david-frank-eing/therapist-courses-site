@@ -28,6 +28,12 @@ export interface Database {
           wa_instance_id: string | null;
           wa_api_token: string | null;
           wa_reminder_template: string | null;
+          marketing_consent: boolean;
+          marketing_consent_at: string | null;
+          marketing_consent_version: string | null;
+          marketing_source: string | null;
+          marketing_unsubscribed_at: string | null;
+          marketing_unsubscribe_token: string;
           created_at: string;
           updated_at: string;
         };
@@ -41,6 +47,12 @@ export interface Database {
           wa_instance_id?: string | null;
           wa_api_token?: string | null;
           wa_reminder_template?: string | null;
+          marketing_consent?: boolean;
+          marketing_consent_at?: string | null;
+          marketing_consent_version?: string | null;
+          marketing_source?: string | null;
+          marketing_unsubscribed_at?: string | null;
+          marketing_unsubscribe_token?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -54,6 +66,12 @@ export interface Database {
           wa_instance_id?: string | null;
           wa_api_token?: string | null;
           wa_reminder_template?: string | null;
+          marketing_consent?: boolean;
+          marketing_consent_at?: string | null;
+          marketing_consent_version?: string | null;
+          marketing_source?: string | null;
+          marketing_unsubscribed_at?: string | null;
+          marketing_unsubscribe_token?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -470,6 +488,36 @@ export interface Database {
       has_role: {
         Args: { _user_id: string; _role: AppRole };
         Returns: boolean;
+      };
+      // the four ai_* functions are granted to the service role only (called from netlify/functions)
+      ai_check_access: {
+        Args: { p_user_id: string; p_tool: "bot" | "guide" };
+        Returns: {
+          allowed: boolean;
+          reason: "ok" | "not_registered" | "no_consent" | "guide_quota" | "bot_daily_quota";
+          plan: "free" | "paid" | "admin";
+        }[];
+      };
+      ai_marketing_opt_in: {
+        Args: { p_user_id: string; p_source: string; p_consent_version: string };
+        Returns: undefined;
+      };
+      ai_marketing_unsubscribe: {
+        Args: { p_token: string };
+        Returns: boolean;
+      };
+      ai_log_usage: {
+        Args: {
+          p_user_id: string;
+          p_tool: "bot" | "guide";
+          p_guide_run_id: string | null;
+          p_step: string;
+          p_model: string;
+          p_input_tokens: number;
+          p_output_tokens: number;
+          p_cost_usd: number | null;
+        };
+        Returns: undefined;
       };
     };
     Enums: {

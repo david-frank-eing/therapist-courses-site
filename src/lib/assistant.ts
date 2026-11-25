@@ -60,24 +60,6 @@ export interface ConversationRow {
   result: PlanResult | null;
 }
 
-// ---- guest identity: a random token in this browser, so a guest can continue his own conversation ----
-const GUEST_KEY = "assistant-guest-token";
-
-export const guestToken = (): string => {
-  try {
-    const old = localStorage.getItem(GUEST_KEY);
-    if (old && /^[A-Za-z0-9_-]{20,64}$/.test(old)) return old;
-    const bytes = new Uint8Array(24);
-    crypto.getRandomValues(bytes);
-    const t = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-    localStorage.setItem(GUEST_KEY, t);
-    return t;
-  } catch {
-    // no storage: a one-off token still works for this page view
-    return Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
-  }
-};
-
 // ---- calling the function ----
 const call = async (payload: Record<string, unknown>): Promise<ChatReply> => {
   const { data } = await supabase.auth.getSession();
@@ -85,7 +67,7 @@ const call = async (payload: Record<string, unknown>): Promise<ChatReply> => {
   const res = await fetch("/.netlify/functions/assistant-chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}) },
-    body: JSON.stringify({ ...payload, guest_token: jwt ? undefined : guestToken() }),
+    body: JSON.stringify(payload),
   }).catch(() => null);
   if (!res) throw new AssistantError("אין חיבור לרשת. נסו שוב", "network");
   const json = await res.json().catch(() => ({}));
@@ -98,13 +80,23 @@ export const sendMessage = (text: string, conversationId: string | null) =>
 
 export const requestPlan = (conversationId: string) => call({ action: "plan", conversation_id: conversationId });
 
-// ---- a plan a guest got but did not save yet (kept in this browser for 7 days) ----
+// ---- the marketing consent (the checkbox next to the conversation) ----
+export const optInToUpdates = async (): Promise<void> => {
+  const { data } = await supabase.auth.getSession();
+  const jwt = data.session?.access_token;
+  const res = await fetch("/.netlify/functions/ai-opt-in", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}) },
+    body: JSON.stringify({ consent: true }),
+  }).catch(() => null);
+  if (!res) throw new AssistantError("אין חיבור לרשת. נסו שוב", "network");
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new AssistantError(json.error || "לא הצלחנו לשמור את האישור. נסו שוב", json.code || "error");
+};
+
+// ---- a plan a guest got before sign-up was required, and did not save yet (kept in this browser for 7 days) ----
 const PENDING_KEY = "assistant-pending-plan";
 const WEEK = 7 * 24 * 3600 * 1000;
-
-export const savePending = (plan: PlanResult, conversationId: string | null) => {
-  try { localStorage.setItem(PENDING_KEY, JSON.stringify({ plan, conversationId, at: Date.now() })); } catch { /* no storage */ }
-};
 
 export const loadPending = (): { plan: PlanResult; conversationId: string | null } | null => {
   try {
