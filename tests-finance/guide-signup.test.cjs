@@ -95,6 +95,11 @@ test('both paid functions ask the limit before counting, and the admin is not li
   }
 });
 
+test('the library of the hourly limit is packed inside the functions', () => {
+  assert.match(read('netlify.toml'), /\[functions\."guide-\*"\]\s+node_bundler = "esbuild"/);
+  assert.ok(JSON.parse(read('package.json')).dependencies['@netlify/blobs']);
+});
+
 test('the assistant answers a request for a guide with a fixed line and a button, outside the question count', async () => {
   const chat = require(path.join(root, 'netlify/functions/assistant-chat.js'));
   const out = chat.validateChatOutput({ kind: 'guide', text: 'המדריך: 1. פתיחה...', options: ['x'] });
@@ -110,7 +115,7 @@ test('the assistant answers a request for a guide with a fixed line and a button
 
 test('the menu has a normal link to the generator, and the privacy page covers it', () => {
   const header = read('src/components/Header.tsx');
-  assert.match(header, /label: "מחולל מדריך מתנה", href: "\/guide", standalone: true/);
+  assert.match(header, /label: "מחולל מדריך מתנה", short: "מדריך מתנה", href: "\/guide", standalone: true/);
   assert.strictEqual((header.match(/startsWith\("\/"\) && !link\.standalone/g) || []).length, 2);
   assert.match(read('src/pages/Privacy.tsx'), /מחולל מדריכי המתנה:[\s\S]*איננו שומרים אותם/);
 });

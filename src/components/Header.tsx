@@ -17,8 +17,8 @@ import { ProductSwitcher } from "./ProductSwitcher";
 // up to 5 items: guests see courses / board / pricing; signed-in users see their home first.
 // "אודות" and "צור קשר" stay in the footer; "ניהול" moved into the personal menu.
 // the gift-guide generator is a page of its own, outside the router: a normal link loads it
-interface NavLink { label: string; href: string; feature?: "clients"; standalone?: boolean }
-const guideLink: NavLink = { label: "מחולל מדריך מתנה", href: "/guide", standalone: true };
+interface NavLink { label: string; short?: string; href: string; feature?: "clients"; standalone?: boolean }
+const guideLink: NavLink = { label: "מחולל מדריך מתנה", short: "מדריך מתנה", href: "/guide", standalone: true };
 const guestLinks: NavLink[] = [
   { label: "קורסים", href: "/courses" },
   { label: "לוח", href: "/board" },
@@ -91,13 +91,13 @@ export const Header = () => {
 
         {/* The family bar: site / reminders / finance. Reminders for paid tools, finance for the personal switch. */}
         <ProductSwitcher
-          className="hidden md:flex ml-2"
+          className="hidden lg:flex ml-2"
           showReminders={!!profile && hasPaidTools}
           showFinance={canFinance}
         />
 
         {/* Desktop Nav */}
-        <nav className="hidden md:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-1">
           {navLinks.map((link) => (
             link.href.startsWith("/") && !link.standalone ? (
               <Link
@@ -105,7 +105,7 @@ export const Header = () => {
                 to={link.href}
                 className="px-4 py-2 text-muted-foreground hover:text-primary transition-smooth rounded-lg hover:bg-accent"
               >
-                {link.label}
+                {link.short ? <><span className="xl:hidden">{link.short}</span><span className="hidden xl:inline">{link.label}</span></> : link.label}
               </Link>
             ) : (
               <a
@@ -113,13 +113,13 @@ export const Header = () => {
                 href={link.href}
                 className="px-4 py-2 text-muted-foreground hover:text-primary transition-smooth rounded-lg hover:bg-accent"
               >
-                {link.label}
+                {link.short ? <><span className="xl:hidden">{link.short}</span><span className="hidden xl:inline">{link.label}</span></> : link.label}
               </a>
             )
           ))}
         </nav>
 
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden lg:flex items-center gap-3">
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -178,7 +178,7 @@ export const Header = () => {
         {/* Mobile Menu Button */}
         <button
           onClick={() => setIsMenuOpen(!isMenuOpen)}
-          className="md:hidden p-2 text-foreground"
+          className="lg:hidden p-2 text-foreground"
           aria-label="תפריט"
         >
           {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
@@ -187,7 +187,7 @@ export const Header = () => {
 
       {/* Mobile Nav */}
       {isMenuOpen && (
-        <nav className="md:hidden bg-card border-t border-border animate-fade-in">
+        <nav className="lg:hidden bg-card border-t border-border animate-fade-in">
           <div className="container py-4 flex flex-col gap-2">
             {navLinks.map((link) => (
               link.href.startsWith("/") && !link.standalone ? (
