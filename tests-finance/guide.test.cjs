@@ -45,3 +45,47 @@ test('printing: only an approved guide reaches the print area, and any change em
   assert.match(js, /window\.print\(\)/);
   assert.match(js, /שמרתי, סיימתי/, 'the draft is deleted only when the person says the file was saved');
 });
+
+// ------------------------------------------------------------------ stage 2: contact details become correct links
+const contact = () => import('../src/guide/contact.js');
+
+test('phone and WhatsApp: Israeli and international forms; two numbers or letters are refused', async () => {
+  const { telHref, waHref } = await contact();
+  for (const p of ['050-123-4567', '050 1234567', '(050) 1234567', '+972-50-123-4567', '+972 (0)50-1234567', '00972501234567', '9720501234567']) {
+    assert.strictEqual(waHref(p), 'https://wa.me/972501234567', p);
+  }
+  assert.strictEqual(telHref('050-123-4567'), 'tel:0501234567');
+  assert.strictEqual(telHref('+972 (0)50-1234567'), 'tel:+972501234567');
+  assert.strictEqual(telHref('08-9461234'), 'tel:089461234');
+  for (const bad of ['', '12345', '050-1234567 / 052-7654321', 'התקשרו 0501234567', '1234567890123456']) assert.strictEqual(telHref(bad), null, bad);
+});
+
+test('social networks: a name or a profile link; a link to another site or to one post is refused', async () => {
+  const { handleOf, facebookUrl } = await contact();
+  for (const v of ['@noa.massage', 'noa.massage', 'instagram.com/noa.massage', 'https://www.instagram.com/noa.massage/?hl=he']) {
+    assert.strictEqual(handleOf(v, 'instagram.com'), 'noa.massage', v);
+  }
+  for (const v of ['https://www.example.com/noa', 'https://instagram.com.evil.com/noa', 'https://www.instagram.com/p/Cxyz/', 'נועה']) {
+    assert.strictEqual(handleOf(v, 'instagram.com'), null, v);
+  }
+  for (const v of ['@noa_m', 'https://www.tiktok.com/@noa_m', 'tiktok.com/@noa_m?lang=he']) assert.strictEqual(handleOf(v, 'tiktok.com'), 'noa_m', v);
+  assert.strictEqual(handleOf('https://vm.tiktok.com/ZMabc/', 'tiktok.com'), null, 'a short video link is not a profile');
+  assert.strictEqual(facebookUrl('noa.massage').href, 'https://facebook.com/noa.massage');
+  assert.strictEqual(facebookUrl('https://www.facebook.com/profile.php?id=100012345').href, 'https://www.facebook.com/profile.php?id=100012345');
+  assert.strictEqual(facebookUrl('m.facebook.com/noa').hostname, 'm.facebook.com');
+  for (const v of ['https://example.com/noa', 'facebook.com', 'https://facebook.com.evil.com/x', 'הדף שלי']) assert.strictEqual(facebookUrl(v), null, v);
+});
+
+test('website, email and the list for the last page', async () => {
+  const { toUrl, contactLinks, contactOk, shortUrl } = await contact();
+  assert.strictEqual(toUrl('www.noa.co.il/book').href, 'https://www.noa.co.il/book');
+  for (const v of ['name@gmail.com', 'javascript:alert(1)', 'לא אתר', 'localhost']) assert.strictEqual(toUrl(v), null, v);
+  assert.strictEqual(shortUrl(toUrl('https://www.noa.co.il/קביעת-תור/')), toUrl('https://www.noa.co.il').host.replace('www.', '') + '/קביעת-תור', 'Hebrew in an address stays readable');
+  const all = contactLinks({ phone: '050-1234567', whatsapp: true, site: 'noa.co.il', instagram: '@noa', facebook: 'noa', tiktok: '@noa', email: 'noa@noa.co.il' });
+  assert.deepStrictEqual(all.map(l => l.label), ['טלפון', 'וואטסאפ', 'אתר וקביעת תור', 'אינסטגרם', 'פייסבוק', 'טיקטוק', 'מייל']);
+  assert.ok(all.every(l => /^(tel:|mailto:|https:\/\/)/.test(l.href)));
+  assert.deepStrictEqual(contactLinks({ phone: '050-1234567', whatsapp: false, instagram: 'https://other.com/x', email: 'bad' }).map(l => l.label), ['טלפון']);
+  assert.strictEqual(contactLinks({ facebook: 'facebook.com/profile.php?id=5' })[0].text, 'לפרופיל בפייסבוק');
+  assert.strictEqual(contactOk('instagram', ''), true, 'an empty field is not an error');
+  assert.strictEqual(contactOk('site', 'name@gmail.com'), false);
+});

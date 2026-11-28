@@ -2,6 +2,7 @@
 // Stage 1: the template, Noa's example and printing to PDF. The AI is not connected yet.
 // Nothing here is sent anywhere: the draft lives in this browser only, for 7 days.
 import './guide.css';
+import { telHref, contactOk, contactLinks as linksOf } from './contact.js';
 
 /* ---------- constants ---------- */
 const KEY = 'hakol-gift-guide-draft-v1';
@@ -222,7 +223,9 @@ function load() {
   } catch (e) { return null; }
 }
 function save() { clearPrint(); clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
+function flushSave() { if (saveT) saveNow(); }      // only a change that is still waiting: a visit alone does not extend the 7 days
 function saveNow() {
+  clearTimeout(saveT); saveT = 0;
   if (S.done) return;
   try {
     S.savedAt = Date.now();
@@ -235,7 +238,7 @@ function clearPrint() {
   const r = document.getElementById('print-root'); if (r) r.replaceChildren();
   const row = document.getElementById('saved-row'); if (row) row.hidden = true;
 }
-function clearDraft() { clearTimeout(saveT); try { localStorage.removeItem(KEY); } catch (e) {} }
+function clearDraft() { clearTimeout(saveT); saveT = 0; try { localStorage.removeItem(KEY); } catch (e) {} }
 
 let S = load() || exampleState(false);
 const ui = { editing: new Set(), rewriting: new Set(), dirBusy: false, dirErr: '', dirLive: '', dirCtl: null,
@@ -354,56 +357,11 @@ function partialField(text, key) {
   return out;
 }
 
-/* ---------- contact ---------- */
-const EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
-function telHref(p) { const d = String(p || '').replace(/[^\d+]/g, ''); return d.replace(/\D/g, '').length >= 7 ? 'tel:' + d : null; }
-function waHref(p) { let d = String(p || '').replace(/\D/g, ''); if (d.length < 7) return null; if (d.startsWith('0')) d = '972' + d.slice(1); return 'https://wa.me/' + d; }
-function toUrl(s) {
-  s = str(s); if (!s) return null;
-  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
-  try { const u = new URL(s); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u : null; } catch (e) { return null; }
-}
-function handleOf(s, host) {
-  s = str(s); if (!s) return null;
-  if (s.includes('/') || s.toLowerCase().includes(host)) { const u = toUrl(s); if (!u) return null; s = u.pathname.split('/').filter(Boolean)[0] || ''; }
-  s = s.replace(/^@/, '');
-  return /^[A-Za-z0-9._-]{1,60}$/.test(s) ? s : null;
-}
-const shortUrl = u => { const t = (u.host + u.pathname).replace(/^www\./, '').replace(/\/$/, ''); return t.length > 42 ? t.slice(0, 41) + '…' : t; };
-function facebookUrl(v) {
-  v = str(v); if (!v) return null;
-  if (v.includes('/') || /facebook\.com|fb\.com|fb\.me/i.test(v)) return toUrl(v);
-  return /^[A-Za-z0-9.-]{1,80}$/.test(v) ? toUrl('facebook.com/' + v) : null;
-}
-function contactLinks() {
-  const c = S.contact || {}, out = [];
-  const ph = str(c.phone);
-  if (telHref(ph)) {
-    out.push({ label: 'טלפון', text: ph, href: telHref(ph) });
-    if (c.whatsapp && waHref(ph)) out.push({ label: 'וואטסאפ', text: ph, href: waHref(ph) });
-  }
-  const site = toUrl(c.site); if (site) out.push({ label: 'אתר וקביעת תור', text: shortUrl(site), href: site.href });
-  const ig = handleOf(c.instagram, 'instagram.com'); if (ig) out.push({ label: 'אינסטגרם', text: '@' + ig, href: 'https://instagram.com/' + ig });
-  const fb = facebookUrl(c.facebook); if (fb) out.push({ label: 'פייסבוק', text: shortUrl(fb), href: fb.href });
-  const tt = handleOf(c.tiktok, 'tiktok.com'); if (tt) out.push({ label: 'טיקטוק', text: '@' + tt, href: 'https://www.tiktok.com/@' + tt });
-  const em = str(c.email); if (EMAIL_RE.test(em)) out.push({ label: 'מייל', text: em, href: 'mailto:' + em });
-  return out;
-}
+/* ---------- contact (the checks and links live in contact.js) ---------- */
+const contactLinks = () => linksOf(S.contact);
 function contactSummary() {
   const l = contactLinks();
   return l.length ? l.map(x => `${x.label}: ${x.text}`).join('\n') : '(לא הוזנו)';
-}
-function contactOk(k, v) {
-  v = str(v); if (!v) return true;
-  switch (k) {
-    case 'phone': return !!telHref(v);
-    case 'site': return !!toUrl(v);
-    case 'instagram': return !!handleOf(v, 'instagram.com');
-    case 'tiktok': return !!handleOf(v, 'tiktok.com');
-    case 'facebook': return !!facebookUrl(v);
-    case 'email': return EMAIL_RE.test(v);
-  }
-  return true;
 }
 
 /* ---------- color ---------- */
@@ -718,16 +676,18 @@ function step2() {
   const b = S.brand;
   const logoBox = h('div', { class: 'group' }, h('h3', { class: 'sub' }, 'לוגו'));
   const file = h('input', { type: 'file', id: 'f-logo', accept: 'image/png,image/jpeg,image/svg+xml,image/webp', onchange: e => handleLogo(e.target.files[0]) });
-  logoBox.append(h('label', { class: 'drop', for: 'f-logo' },
+  logoBox.append(h('label', { class: 'drop', for: 'f-logo', ondragover: e => e.preventDefault(),
+    ondrop: e => { e.preventDefault(); handleLogo(e.dataTransfer && e.dataTransfer.files[0]); } },
     b.logo ? h('img', { class: 'logo-prev', src: b.logo, alt: 'הלוגו שהועלה' }) : null,
     h('span', null, b.logo ? 'להחלפת הלוגו, בחרו קובץ אחר.' : 'בחרו קובץ לוגו: PNG, JPG, SVG או WebP. הצבעים מזוהים ממנו אוטומטית.'), file));
   logoBox.append(h('p', { class: 'err', id: 'logo-msg', role: 'status' }));
   if (b.logo) {
     logoBox.append(h('p', { class: 'muted' }, b.logoColors.length ? 'הצבעים שזוהו בלוגו. לחיצה על צבע הופכת אותו לצבע הראשי של המדריך:' : 'לא זוהו בלוגו צבעים בולטים. בחרו תחושה או צבעים למטה.'));
+    if (b.logoLight) logoBox.append(h('p', { class: 'err' }, 'הלוגו בהיר מאוד ועלול לא להיראות על רקע המדריך. העלו גרסה כהה או צבעונית שלו.'));
     if (b.logoColors.length) logoBox.append(h('div', { class: 'swatches' }, b.logoColors.map(c => h('button', { type: 'button', class: 'swb', style: `background:${okHex(c, '#888888')}`,
       'aria-label': 'צבע ראשי ' + c, 'aria-pressed': String(okHex(b.brand, '') === okHex(c, '-')),
       onclick: () => { S.brand.brand = okHex(c, S.brand.brand); S.brand.feel = 'logo'; save(); render(); } }))));
-    logoBox.append(h('button', { type: 'button', class: 'linkbtn', onclick: () => { S.brand.logo = null; S.brand.logoColors = []; save(); render(); } }, 'הסרת הלוגו'));
+    logoBox.append(h('button', { type: 'button', class: 'linkbtn', onclick: () => { S.brand.logo = null; S.brand.logoColors = []; S.brand.logoLight = false; save(); render(); } }, 'הסרת הלוגו'));
   }
   p.append(logoBox);
 
@@ -766,6 +726,7 @@ async function handleLogo(f) {
     c.getContext('2d').drawImage(img, 0, 0, w, hh);
     const { top, dark } = extractColors(c);
     S.brand.logo = c.toDataURL('image/png'); S.brand.logoColors = top;
+    S.brand.logoLight = !top.length && !dark;
     if (top.length) {
       S.brand.brand = top[0]; S.brand.bg = mix(top[0], '#FFFFFF', 0.93);
       S.brand.ink = dark && contrast(dark, S.brand.bg) >= 7 ? dark : mix(top[0], '#16201E', 0.82);
@@ -1192,4 +1153,5 @@ async function doPrint() {
   }
 }
 
+addEventListener('pagehide', flushSave);
 render();
