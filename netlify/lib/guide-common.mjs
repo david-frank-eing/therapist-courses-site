@@ -13,8 +13,12 @@ export const ANSWERS = {
   no_consent: [403, 'כדי להשתמש במחולל צריך לאשר קבלת עדכונים.'],
   guide_quota: [429, 'כבר נוצרו בחשבון הזה כל המדריכים שאפשר ליצור.'],
   runs_quota: [429, 'הגעתם למספר המדריכים שאפשר להתחיל בחשבון הזה.'],
-  directions_quota: [429, 'כבר ביקשתם כיוונים פעמיים למדריך הזה.'],
-  writing_already_started: [409, 'הכתיבה כבר התחילה, ולכן אי אפשר לבקש כיוונים חדשים למדריך הזה.'],
+  directions_quota: [429, 'כבר ביקשתם הצעות פעמיים למדריך הזה.'],
+  writing_already_started: [409, 'הכתיבה כבר התחילה, ולכן אי אפשר לבקש הצעות חדשות למדריך הזה.'],
+  write_calls_quota: [429, 'הגעתם למכסת קריאות הכתיבה למדריך הזה.'],
+  run_not_found: [404, 'הטיוטה הזאת לא נמצאה בחשבון שלכם. מחקו אותה והתחילו מדריך חדש.'],
+  run_completed: [409, 'המדריך הזה כבר נסגר. כדי לכתוב שוב, התחילו מדריך חדש.'],
+  no_directions: [409, 'קודם צריך לבקש הצעות למדריך.'],
   bad_request: [400, 'הבקשה לא תקינה.'],
   missing_answers: [400, 'חסרות תשובות לשאלות החובה.'],
   too_large: [413, 'הטקסט ארוך מדי. קצרו את התשובות ונסו שוב.'],
@@ -91,7 +95,7 @@ export async function requireAccess(env, userId) {
 }
 
 // one row for every call that reached Claude. Never throws: the call is already paid for
-async function logUsage(env, { userId, runId, step, model, usage }) {
+export async function logUsage(env, { userId, runId, step, model, usage }) {
   const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
   const input = n(usage.input_tokens), write = n(usage.cache_creation_input_tokens), read = n(usage.cache_read_input_tokens), output = n(usage.output_tokens);
   const p = PRICES[model];

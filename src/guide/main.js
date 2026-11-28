@@ -1,5 +1,5 @@
 // The gift-guide generator (/guide). Ported from the approved prototype (docs/gift-guide-prototype.html, 28/11/2026).
-// The three directions come from the site's server (stage 3). Writing the guide itself is connected in stage 4.
+// The three proposals (stage 3) and the writing of each part (stage 4) come from the site's server.
 // The draft lives in this browser only, for 7 days. Contact details and the logo are never sent.
 import './guide.css';
 import { supabase } from '../integrations/supabase/client';
@@ -98,51 +98,12 @@ const EXAMPLE = {
   ],
 };
 
-/* ---------- prompts of the writing step (move to the server in stage 4) ---------- */
-const WRITE_RULES = `אתה כותב מדריך מתנה בשם המטפל, בקול שלו. המדריך נכתב חלק אחרי חלק, וכל קריאה כותבת חלק אחד בלבד.
-
-תקבל: פרטי המטפל, התשובות שלו לשאלון, דוגמאות כתיבה, הכיוון שנבחר עם כל ראשי הפרקים, הקול שנקבע, ואיזה חלק לכתוב עכשיו.
-
-כללים:
-- השתמש רק במה שכתוב בתשובות. אל תמציא מחקרים, נתונים, ציטוטים או הבטחות לתוצאה.
-- מדוגמאות הכתיבה למד רק את הטון. אל תעתיק מהן משפטים.
-- פנה לקורא בלשון שנקבעה בקול, בדיוק כמו בשאר החלקים.
-- כשהמטפל מדבר על עצמו בגוף ראשון, כתוב בלשון שלו, לפי פרטי המטפל.
-- כתוב רק את החלק שהתבקשת. ראשי הפרקים מראים לך מה מכוסה בחלקים אחרים, אז אל תחזור עליו.
-- כל משפט שנוגע לבריאות, לכאב או לבטיחות, סיים ב־[לבדיקה].
-- עברית פשוטה וחמה, משפטים קצרים. בין פסקאות שים שורה ריקה.
-- החזר JSON בלבד, לפי המבנה של החלק שהתבקש, בלי טקסט נוסף.`;
-
-const ADDR = { female: 'נקבה (את)', male: 'זכר (אתה)', plural: 'רבים (אתם)' };
-
-function context() {
-  const qa = QUESTIONS.map((q, i) => `${i + 1}. ${q.text}\n${(S.answers[q.id] || '').trim() || '(לא נענה)'}`).join('\n\n');
-  const ss = S.samples.map(s => s.trim().slice(0, LIMITS.sample)).filter(Boolean).map((s, i) => `--- דוגמה ${i + 1} ---\n${s}`).join('\n\n') || '(לא צורפו)';
-  return `פרטי המטפל:\nשם: ${S.name.trim()}\nכותב על עצמו בלשון: ${S.gender === 'm' ? 'זכר' : 'נקבה'}\n\nפרטי קשר (מופיעים במדריך אוטומטית: הטלפון בתחתית כל עמוד, וכל הקישורים בעמוד האחרון):\n${contactSummary()}\n\nהתשובות לשאלון:\n${qa}\n\nדוגמאות כתיבה (רק לטון ולסגנון):\n${ss}`;
-}
-function directionBlock() {
-  const d = S.directions[S.chosen];
-  const v = S.voice || { reader_address: 'plural', tone: [] };
-  return `הכיוון שנבחר:\nכותרת: ${d.title}\nלמי: ${d.audience}\nהבעיה: ${d.problem}\nראשי הפרקים:\n${d.sections.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\nהקול: פנייה לקורא בלשון ${ADDR[v.reader_address] || ADDR.plural}. הטון: ${(v.tone || []).join(', ') || 'חם ומעשי'}.`;
-}
-function rewriteBlock(prev, req) {
-  if (!prev) return '';
-  return `\n\nזו כתיבה מחדש. זה הטקסט הנוכחי של החלק:\n${JSON.stringify(prev)}\n${req ? 'בקשת השינוי של המטפל: ' + req : 'אין בקשה מיוחדת. כתוב גרסה שונה מהקיימת.'}\nכתוב את החלק מחדש, באותו מבנה ובאותו קול.`;
-}
-function sectionPrompt(i, prev, req) {
-  const d = S.directions[S.chosen];
-  return `${WRITE_RULES}\n\n${context()}\n\n${directionBlock()}\n\nהמשימה עכשיו: כתוב את חלק ${i + 1} מתוך ${d.sections.length}: ״${d.sections[i]}״.\nחלק רגיל: 180–280 מילים. מבנה: הסבר קצר, למה זה חשוב, מה עושים בפועל, וטעות נפוצה אחת. השתמש ב־steps רק כשמה שעושים הוא רצף של צעדים, ואז אפשר להשאיר את do ריק.${rewriteBlock(prev, req)}\n\nמבנה הפלט:\n{"type":"section","index":${i + 1},"title":"כותרת החלק","body":"הסבר קצר ולמה זה חשוב","do":"מה עושים בפועל","steps":["צעד 1","צעד 2"],"mistake":"טעות נפוצה"}`;
-}
-function framePrompt(prev, req) {
-  return `${WRITE_RULES}\n\n${context()}\n\n${directionBlock()}\n\nהמשימה עכשיו: כתוב את המסגרת של המדריך: כותרת וכותרת משנה לכריכה, שורה קצרה על המטפל לכריכה, פתיחה קצרה בגוף ראשון בשם המטפל (60–120 מילים), תוכנית לשבוע הראשון (3–5 שורות, לפי ראשי הפרקים), שורת בטיחות, וסיום שמזמין ליצור קשר (40–90 מילים). הטלפון והקישורים לרשתות מופיעים במדריך אוטומטית מתחת לסיום, אז אל תכתוב מספרים או כתובות. כתוב הזמנה ברורה, ואיך הכי כדאי לפנות לפי פרטי הקשר.${rewriteBlock(prev, req)}\n\nמבנה הפלט:\n{"type":"frame","cover_title":"עד 6 מילים","cover_subtitle":"משפט אחד","byline":"עד 8 מילים, למשל: מטפלת בעיסוי רפואי כבר 9 שנים","intro":"נעים להכיר...","first_week":[{"days":"ימים 1–2","action":"מה עושים"}],"safety":"שורת בטיחות","cta":"הזמנה ליצור קשר"}`;
-}
-
 /* ---------- state ---------- */
 function blankState() {
   return { v: 1, savedAt: 0, example: false, name: '', gender: 'f', answers: {}, samples: ['', '', ''],
     contact: { phone: '', whatsapp: true, site: '', instagram: '', facebook: '', tiktok: '', email: '' }, fontScale: 1,
     brand: { feel: 'calm', ...FEELS.calm, logo: null, logoColors: [] },
-    voice: null, directions: [], dirRuns: 0, runId: null, chosen: null, writtenFor: null,
+    voice: null, directions: [], dirRuns: 0, runId: null, chosen: null, written: null, writtenFor: null,
     frame: null, sections: [], writeCalls: 0, step: 1, done: false };
 }
 function exampleState(withGuide) {
@@ -153,7 +114,7 @@ function exampleState(withGuide) {
   if (withGuide) {
     const c = JSON.parse(JSON.stringify(EXAMPLE));
     s.voice = c.voice; s.directions = c.directions; s.chosen = 0;
-    s.writtenFor = sig(c.directions[0]);
+    s.written = c.directions[0]; s.writtenFor = sig(c.directions[0]);
     s.frame = { status: 'done', data: c.frame, err: '' };
     s.sections = c.sections.map(d => ({ status: 'done', data: d, err: '' }));
     s.step = 4;
@@ -202,32 +163,54 @@ function clearDraft() { clearTimeout(saveT); saveT = 0; try { localStorage.remov
 
 let S = load() || exampleState(false);
 const ui = { editing: new Set(), rewriting: new Set(), dirBusy: false, dirErr: '',
-  writing: false, stopReq: false, ctls: new Set(), confirmWrite: false, confirmDelete: false, dlMsg: '', printed: false };
+  writing: false, gen: 0, ctls: new Set(), confirmWrite: false, confirmDelete: false, dlMsg: '', printed: false };
 
 /* ---------- the AI: only through the site's server ---------- */
-const WRITING_CONNECTED = false;               // stage 4: /api/guide/section
 let signedIn = null;                           // null until the browser's session was read
 // Noa's example never calls the AI (decided 28/11/2026): it would use up one of the person's two guides
 const aiUsable = () => !S.example && signedIn === true;
-const canWrite = () => aiUsable() && WRITING_CONNECTED;
+const canWrite = () => aiUsable() && !!S.runId;
 const aiWhyNot = () => (S.example
   ? 'בדוגמה של נועה אין כתיבה אוטומטית. אפשר לראות את המדריך המוכן, או ללחוץ ״להתחיל מדריך משלי״.'
-  : signedIn === false ? 'כדי לקבל כיוונים צריך להתחבר לאתר.' : 'בודקים את ההתחברות…');
-const writeWhyNot = () => (S.example || signedIn !== true ? aiWhyNot() : 'כתיבת המדריך עוד לא מחוברת בדף הזה.');
+  : signedIn === false ? 'כדי לקבל הצעות צריך להתחבר לאתר.' : 'בודקים את ההתחברות…');
+const writeWhyNot = () => (aiUsable() ? 'קודם צריך לבקש הצעות למדריך.' : aiWhyNot());
 
-// the one door to Claude: a request to the site's server, which builds the prompt, checks the account and counts
-async function callModel(step, body, signal) {
+// the one door to Claude: a request to the site's server, which builds the prompt, checks the account and counts.
+// A part of the guide comes back as a stream of lines; onText gets the text written so far.
+// An error with counted:false means the server refused before counting the call.
+async function callModel(step, body, signal, onText) {
   const { data } = await supabase.auth.getSession();
   const jwt = data && data.session && data.session.access_token;
-  if (!jwt) { signedIn = false; throw { code: 'not_registered', message: 'כדי להשתמש במחולל צריך להתחבר לאתר.' }; }
+  if (!jwt) { signedIn = false; throw { code: 'not_registered', counted: false, message: 'כדי להשתמש במחולל צריך להתחבר לאתר.' }; }
+  const lost = counted => (signal && signal.aborted ? { code: 'cancelled', counted: true } : { code: 'network', counted });
   let res;
   try {
-    res = await fetch('/api/guide/' + step, { method: 'POST', signal,
+    res = await fetch('/api/guide/' + step, { method: 'POST', signal, keepalive: step === 'complete',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jwt }, body: JSON.stringify(body) });
-  } catch (e) { throw { code: e && e.name === 'AbortError' ? 'cancelled' : 'network' }; }
-  const out = await res.json().catch(() => null);
-  if (!res.ok || !out) throw { code: (out && out.code) || 'error', message: out && out.error, runId: out && out.run_id, used: out && out.directions_used };
-  return out;
+  } catch (e) { throw lost(false); }
+  if (!res.ok || !/ndjson/.test(res.headers.get('content-type') || '')) {
+    const out = await res.json().catch(() => null);
+    if (!res.ok || !out) throw { code: (out && out.code) || 'error', counted: false, message: out && out.error, runId: out && out.run_id, used: out && out.directions_used };
+    return out;
+  }
+  const reader = res.body.getReader(), decoder = new TextDecoder();
+  let buffer = '', text = '';
+  for (;;) {
+    let chunk;
+    try { chunk = await reader.read(); } catch (e) { throw lost(true); }
+    if (chunk.done) throw lost(true);
+    buffer += decoder.decode(chunk.value, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+      let m = null;
+      try { m = JSON.parse(line); } catch (e) { continue; }
+      if (m.t === 'delta') { text += m.text; if (onText) onText(text); }
+      else if (m.t === 'retry') text = '';
+      else if (m.t === 'done') return m.data;
+      else if (m.t === 'error') throw { code: m.code, counted: true, message: m.error };
+    }
+  }
 }
 function errCopy(e) {
   if (e && e.message && typeof e.message === 'string' && /[\u0590-\u05FF]/.test(e.message)) return e.message;   // the server's own words
@@ -321,10 +304,6 @@ function partialField(text, key) {
 
 /* ---------- contact (the checks and links live in contact.js) ---------- */
 const contactLinks = () => linksOf(S.contact);
-function contactSummary() {
-  const l = contactLinks();
-  return l.length ? l.map(x => `${x.label}: ${x.text}`).join('\n') : '(לא הוזנו)';
-}
 
 /* ---------- color ---------- */
 const isHex = v => /^#[0-9a-f]{6}$/i.test(v || '');
@@ -493,7 +472,7 @@ function updateCover() {
 }
 
 /* ---------- render ---------- */
-const STEPS = [[1, 'השאלון'], [2, 'סגנון ומיתוג'], [3, 'שלושה כיוונים'], [4, 'כתיבה ובדיקה'], [5, 'תצוגה והורדה']];
+const STEPS = [[1, 'השאלון'], [2, 'סגנון ומיתוג'], [3, 'שלוש הצעות למדריך'], [4, 'כתיבה ובדיקה'], [5, 'תצוגה והורדה']];
 const REQUIRED = QUESTIONS.filter(q => q.req).map(q => q.id);
 function missingAnswers() {
   const m = [];
@@ -526,7 +505,7 @@ function go(n) {
 function extras(cls) {
   const ai = aiUsable() ? '' : aiWhyNot();
   return h('div', { class: 'extras ' + cls },
-    h('p', { class: 'quota' }, `בקשות כיוונים: ${S.dirRuns} מתוך ${LIMITS.dirRuns} · קריאות כתיבה: ${S.writeCalls} מתוך ${LIMITS.writeCalls}`),
+    h('p', { class: 'quota' }, `בקשות להצעות: ${S.dirRuns} מתוך ${LIMITS.dirRuns} · קריאות כתיבה: ${S.writeCalls} מתוך ${LIMITS.writeCalls}`),
     h('p', null, S.done ? 'הטיוטה נמחקה מהדפדפן.' : storageOK ? 'הטיוטה נשמרת רק בדפדפן הזה, ל־7 ימים.' : 'הדפדפן חוסם שמירה. אל תסגרו את הדף לפני שתורידו את המדריך.'),
     ai && h('p', { class: 'ainote' }, ai),
     h('button', { type: 'button', class: 'linkbtn', onclick: () => {
@@ -665,7 +644,7 @@ function step2() {
     h('div', { class: 'colors' }, colorIn('brand', 'צבע ראשי'), colorIn('bg', 'רקע העמוד'), colorIn('ink', 'צבע הטקסט')),
     h('p', { class: 'err', id: 'ink-msg', role: 'status' })));
   p.append(h('div', { class: 'cover-mobile narrow-only', 'data-cover': '' }, h('div', { class: 'cap' }, 'הכריכה')));
-  p.append(navRow(['השאלון', () => go(1)], ['המשך: שלושה כיוונים', () => go(3)]));
+  p.append(navRow(['השאלון', () => go(1)], ['המשך: שלוש הצעות למדריך', () => go(3)]));
   setTimeout(checkInk, 0);
   return p;
 }
@@ -700,19 +679,19 @@ async function handleLogo(f) {
 
 /* step 3 */
 function step3() {
-  const p = panel('שלושה כיוונים', 'Claude קורא את התשובות ומציע שלושה כיוונים שונים למדריך. בוחרים אחד, ואז הוא נכתב.');
+  const p = panel('שלוש הצעות למדריך', 'Claude קורא את התשובות ומציע שלוש הצעות שונות למדריך, כל אחת עם כותרת, קהל, ראשי פרקים ופתיחה. בוחרים אחת, ולפיה המדריך נכתב.');
   const missing = missingAnswers();
   if (missing.length) {
-    p.append(h('div', { class: 'warn' }, h('p', null, 'כדי לקבל כיוונים, חסר: ' + missing.join(', ') + '.'), h('button', { type: 'button', class: 'btn small', onclick: () => go(1) }, 'חזרה לשאלון')));
+    p.append(h('div', { class: 'warn' }, h('p', null, 'כדי לקבל הצעות, חסר: ' + missing.join(', ') + '.'), h('button', { type: 'button', class: 'btn small', onclick: () => go(1) }, 'חזרה לשאלון')));
   }
   const canAsk = !missing.length && aiUsable() && !ui.dirBusy && S.dirRuns < LIMITS.dirRuns;
   const ctrl = h('div', { class: 'status' });
   if (ui.dirBusy) {
-    ctrl.append(h('span', { class: 'thinking', id: 'dir-live', role: 'status' }, 'Claude חושב על כיוונים… זה לוקח כמה שניות.'));
+    ctrl.append(h('span', { class: 'thinking', id: 'dir-live', role: 'status' }, 'Claude חושב על הצעות… זה לוקח כמה שניות.'));
   } else if (!S.directions.length) {
-    ctrl.append(h('button', { type: 'button', class: 'btn primary', disabled: !canAsk, onclick: runDirections }, 'הציעו לי כיוונים'));
-  } else if (S.dirRuns < LIMITS.dirRuns) {
-    ctrl.append(h('button', { type: 'button', class: 'btn', disabled: !canAsk, onclick: runDirections }, 'עוד שלושה כיוונים'), h('span', { class: 'hint' }, 'אפשר לבקש כיוונים חדשים פעם אחת.'));
+    ctrl.append(h('button', { type: 'button', class: 'btn primary', disabled: !canAsk, onclick: runDirections }, 'הציעו לי מדריכים'));
+  } else if (S.dirRuns < LIMITS.dirRuns && !S.writeCalls) {      // once the writing starts, the proposals are final
+    ctrl.append(h('button', { type: 'button', class: 'btn', disabled: !canAsk, onclick: runDirections }, 'עוד שלוש הצעות'), h('span', { class: 'hint' }, 'אפשר לבקש הצעות חדשות פעם אחת, לפני שהכתיבה מתחילה.'));
   }
   if (!aiUsable()) ctrl.append(h('p', { class: 'err' }, aiWhyNot()));
   // the sign-up form of the page itself comes in stage 5; until then, the site's sign-in page and back
@@ -732,7 +711,7 @@ function step3() {
       h('div', null, h('div', { class: 'hint' }, 'ראשי פרקים'), h('ol', null, d.sections.map(s => h('li', null, clean(s))))),
       d.opening ? h('blockquote', null, clean(d.opening)) : null,
       h('button', { type: 'button', class: 'btn' + (S.chosen === i ? ' primary' : ''), 'aria-pressed': String(S.chosen === i),
-        onclick: () => { S.chosen = i; ui.confirmWrite = false; save(); render(); } }, S.chosen === i ? 'הכיוון שבחרתם' : 'בוחרים בכיוון הזה')))));
+        onclick: () => { S.chosen = i; ui.confirmWrite = false; save(); render(); } }, S.chosen === i ? 'ההצעה שבחרתם' : 'בוחרים בהצעה הזאת')))));
   }
   const dir = S.chosen != null ? S.directions[S.chosen] : null;
   const replacing = dir && S.sections.length && S.writtenFor !== sig(dir);
@@ -742,7 +721,6 @@ function step3() {
       if (replacing && !ui.confirmWrite) { ui.confirmWrite = true; render(); return; }
       ui.confirmWrite = false; startWriting();
     }, !dir || !canWrite()];
-  if (dir && !sameWritten && aiUsable() && !WRITING_CONNECTED) p.append(h('p', { class: 'note' }, writeWhyNot()));
   p.append(navRow(['סגנון ומיתוג', () => go(2)], next));
   return p;
 }
@@ -777,29 +755,40 @@ async function runDirections() {
 function startWriting() {
   const dir = S.directions[S.chosen];
   stopAll();
-  S.writtenFor = sig(dir);
+  S.written = dir; S.writtenFor = sig(dir);
   S.frame = { status: 'idle', data: null, err: '' };
   S.sections = dir.sections.map(() => ({ status: 'idle', data: null, err: '' }));
   ui.editing.clear(); ui.rewriting.clear();
   save(); go(4);
   runQueue();
 }
+// the first part opens the shared cache on the server; as soon as it starts to answer, all the others run together
 async function runQueue() {
   if (ui.writing) return;
-  const tasks = [];
-  if (S.frame && S.frame.status !== 'done') tasks.push(() => writePart('frame'));
-  S.sections.forEach((p, i) => { if (p.status !== 'done') tasks.push(() => writePart('s' + i)); });
-  if (!tasks.length) return;
-  ui.writing = true; ui.stopReq = false; updateSummary();
-  let next = 0;
-  // שתי קריאות במקביל. באתר אפשר להריץ את כולן יחד
-  const worker = async () => { while (next < tasks.length && !ui.stopReq) { await tasks[next++](); } };
-  await Promise.all([worker(), worker()]);
+  const todo = [...S.sections.map((p, i) => [p, 's' + i]), [S.frame, 'frame']].filter(([p]) => p && p.status !== 'done').map(x => x[1]);
+  if (!todo.length) return;
+  const gen = ui.gen;
+  ui.writing = true; updateSummary();
+  let begun;
+  const started = new Promise(res => { begun = res; });
+  const first = writePart(todo[0], '', begun).finally(begun);
+  await started;
+  if (gen !== ui.gen) return;
+  await Promise.all([first, ...todo.slice(1).map(id => writePart(id))]);
+  if (gen !== ui.gen) return;
   ui.writing = false; updateSummary(); renderRail();
 }
-function stopAll() { ui.stopReq = true; ui.ctls.forEach(c => c.abort()); }
-async function writePart(id, req) {
-  const part = partById(id); if (!part) return;
+function stopAll() { ui.gen++; ui.writing = false; ui.ctls.forEach(c => c.abort()); }
+// what the server needs for one part: never the logo, and of the contact details only which ways exist
+function writeRequest(id, prev, change) {
+  const d = S.written || S.directions[S.chosen];
+  return { run_id: S.runId, part: id === 'frame' ? 'frame' : +id.slice(1), name: S.name, gender: S.gender,
+    channels: contactLinks().map(l => l.label), answers: S.answers, samples: S.samples,
+    direction: { title: d.title, audience: d.audience, problem: d.problem, sections: d.sections },
+    voice: S.voice, previous: prev, change: change || '' };
+}
+async function writePart(id, req, onStart) {
+  const draft = S, part = partById(id); if (!part || part.status === 'writing') return;
   const prev = part.data ? JSON.parse(JSON.stringify(part.data)) : null;
   const fail = msg => { part.status = prev ? 'done' : 'error'; part.err = msg; save(); refreshPart(id); updateSummary(); };
   if (S.writeCalls >= LIMITS.writeCalls) return fail('הגעתם למכסה של 12 קריאות כתיבה למדריך הזה.');
@@ -807,22 +796,25 @@ async function writePart(id, req) {
   S.writeCalls++;
   part.status = 'writing'; part.err = ''; part.live = '';
   ui.rewriting.delete(id); ui.editing.delete(id);
-  refreshPart(id); updateSummary(); renderRail();
+  save(); refreshPart(id); updateSummary(); renderRail();
   const ctl = new AbortController(); ui.ctls.add(ctl);
   try {
     const i = id === 'frame' ? -1 : +id.slice(1);
-    const prompt = id === 'frame' ? framePrompt(prev, req) : sectionPrompt(i, prev, req);
-    const data = await callModel('section', { prompt }, ctl.signal);     // stage 4: structured fields, streamed
+    const data = await callModel('section', writeRequest(id, prev, req), ctl.signal, t => {
+      if (onStart) onStart();
+      part.live = t; if (S === draft) updateLive(id);
+    });
     const v = id === 'frame' ? validFrame(data) : validSection(data, i);
     if (!v) throw { code: 'invalid_json' };
     part.data = v; part.status = 'done'; part.err = '';
   } catch (e) {
-    S.writeCalls--;                                // בניסיון: קריאה שנכשלה לא נספרת
+    if (e && e.counted === false) draft.writeCalls--;
+    if (e && e.code === 'write_calls_quota') draft.writeCalls = LIMITS.writeCalls;
     part.status = prev ? 'done' : (e && e.code === 'cancelled' ? 'idle' : 'error');
     part.err = e && e.code === 'cancelled' ? '' : errCopy(e);
   } finally {
-    ui.ctls.delete(ctl); delete part.live; save();
-    refreshPart(id); updateSummary(); renderRail();
+    ui.ctls.delete(ctl); delete part.live;
+    if (S === draft) { save(); refreshPart(id); updateSummary(); renderRail(); }
   }
 }
 function updateLive(id) {
@@ -835,15 +827,15 @@ function updateLive(id) {
   if (s) { el.classList.remove('thinking'); el.textContent = clean(s); }
 }
 function step4() {
-  const p = panel('כתיבה ובדיקה', 'כל חלק נכתב בנפרד, וזה לוקח דקה או שתיים. משפטים מסומנים נוגעים לגוף, לכאב או לבטיחות: קראו כל אחד, ואשרו או ערכו אותו. האחריות המקצועית על התוכן היא שלכם.');
+  const p = panel('כתיבה ובדיקה', 'כל חלק נכתב בנפרד, וזה לוקח בדרך כלל פחות מדקה. האחריות המקצועית על התוכן היא שלכם.');
   if (!S.frame) {
-    p.append(h('div', { class: 'warn' }, h('p', null, 'עוד לא נכתב מדריך. בחרו כיוון ולחצו ״כתבו את המדריך״.'), h('button', { type: 'button', class: 'btn small', onclick: () => go(3) }, 'לשלושת הכיוונים')));
+    p.append(h('div', { class: 'warn' }, h('p', null, 'עוד לא נכתב מדריך. בחרו הצעה ולחצו ״כתבו את המדריך״.'), h('button', { type: 'button', class: 'btn small', onclick: () => go(3) }, 'לשלוש ההצעות')));
     return p;
   }
   p.append(h('div', { class: 'sumbar', id: 'sumbar' }));
   const list = h('div', { class: 'parts' }, partCard('frame'), S.sections.map((_, i) => partCard('s' + i)));
   p.append(list);
-  p.append(navRow(['שלושה כיוונים', () => go(3)], ['לתצוגה ולהורדה', () => go(5), !allDone()]));
+  p.append(navRow(['שלוש הצעות למדריך', () => go(3)], ['לתצוגה ולהורדה', () => go(5), !allDone()]));
   setTimeout(updateSummary, 0);
   return p;
 }
@@ -858,7 +850,8 @@ function updateSummary() {
       h('span', null, flags ? [h('b', null, String(flags)), ' משפטים מחכים לאישור'] : (done === ps.length ? 'כל המשפטים אושרו' : ''))),
     writingNow ? h('button', { type: 'button', class: 'btn small', onclick: stopAll }, 'עצירה')
       : idle && !ui.writing ? h('button', { type: 'button', class: 'btn small', disabled: !canWrite(), onclick: runQueue }, 'להמשיך לכתוב') : null,
-    h('button', { type: 'button', class: 'btn small primary', disabled: !allDone(), onclick: () => go(5) }, 'לתצוגה ולהורדה')].filter(Boolean));
+    h('button', { type: 'button', class: 'btn small primary', disabled: !allDone(), onclick: () => go(5) }, 'לתצוגה ולהורדה'),
+    flags ? h('p', { class: 'why' }, 'המשפטים המודגשים נוגעים לבריאות, לכאב או לבטיחות. קוראים כל אחד ולוחצים ״אישרתי״ (או עורכים), ורק אז אפשר להוריד את המדריך.') : null].filter(Boolean));
   const nextBtn = document.querySelector('.panel .nav .btn.primary');
   if (nextBtn) nextBtn.disabled = !allDone();
 }
@@ -907,7 +900,8 @@ function approveAll(id) {
 }
 function partCard(id) {
   const part = partById(id), isFrame = id === 'frame', i = isFrame ? -1 : +id.slice(1);
-  const dirTitle = isFrame ? 'כריכה, פתיחה וסיום' : clean(S.directions[S.chosen] && S.directions[S.chosen].sections[i]);
+  const plan = S.written || S.directions[S.chosen];
+  const dirTitle = isFrame ? 'כריכה, פתיחה וסיום' : clean(plan && plan.sections[i]);
   const flags = part.data ? flagsIn(part.data) : 0;
   const chip = part.status === 'writing' ? h('span', { class: 'chip writing' }, 'נכתב עכשיו')
     : part.status === 'idle' ? h('span', { class: 'chip idle' }, 'ממתין')
@@ -1033,7 +1027,10 @@ function step5() {
   // the browser cannot tell whether the file was saved or the window was closed, so the person says when to delete the draft
   p.append(h('div', { class: 'banner', id: 'saved-row', hidden: !ui.printed || S.done },
     h('p', null, 'שמרתם את הקובץ? אחרי האישור הטיוטה תימחק מהדפדפן.'),
-    h('button', { type: 'button', class: 'btn primary', onclick: () => { S.done = true; clearDraft(); render(); } }, 'שמרתי, סיימתי')));
+    h('button', { type: 'button', class: 'btn primary', onclick: () => {
+      if (!S.example && S.runId) callModel('complete', { run_id: S.runId }).catch(() => {});   // only closes the counter
+      S.done = true; clearDraft(); render();
+    } }, 'שמרתי, סיימתי')));
   p.append(fontControl(), h('div', { id: 'over-warn' }),
     h('div', { class: 'pages', id: 'pages' }, h('p', { class: 'muted' }, 'מכין את העמודים…')),
     navRow(['כתיבה ובדיקה', () => go(4)], null));
