@@ -49,6 +49,9 @@
     { "code": "K55", "name": "דף הבית: מי אני",             "sel": "[data-area=\"K55\"]", "where": "src/components/WorkshopSection.tsx" },
     { "code": "K56", "name": "ניהול: עריכת הסדנה",          "sel": "[data-area=\"K56\"]", "where": "src/components/admin/WorkshopManager.tsx" },
     { "code": "K57", "name": "הכפתור הצף וחלון המידע על הסדנה", "sel": "[data-area=\"K57\"]", "where": "src/components/WorkshopPopup.tsx" },
-    { "code": "K58", "name": "ניהול: גוגל ותצוגת קישור",    "sel": "[data-area=\"K58\"]", "where": "src/components/admin/SeoManager.tsx" }
+    { "code": "K58", "name": "ניהול: גוגל ותצוגת קישור",    "sel": "[data-area=\"K58\"]", "where": "src/components/admin/SeoManager.tsx" },
+    { "code": "K59", "name": "מחולל המדריכים: הרשמה וקוד למייל", "sel": "[data-area=\"K59\"]", "where": "src/guide/gate.js" },
+    { "code": "K60", "name": "מחולל המדריכים: תפריט השלבים",     "sel": "[data-area=\"K60\"]", "where": "src/guide/main.js" },
+    { "code": "K61", "name": "מחולל המדריכים: המסך של השלב",     "sel": "[data-area=\"K61\"]", "where": "src/guide/main.js" }
   ]
 }

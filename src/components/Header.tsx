@@ -16,17 +16,22 @@ import { ProductSwitcher } from "./ProductSwitcher";
 
 // up to 5 items: guests see courses / board / pricing; signed-in users see their home first.
 // "אודות" and "צור קשר" stay in the footer; "ניהול" moved into the personal menu.
-const guestLinks = [
+// the gift-guide generator is a page of its own, outside the router: a normal link loads it
+interface NavLink { label: string; href: string; feature?: "clients"; standalone?: boolean }
+const guideLink: NavLink = { label: "מחולל מדריך מתנה", href: "/guide", standalone: true };
+const guestLinks: NavLink[] = [
   { label: "קורסים", href: "/courses" },
   { label: "לוח", href: "/board" },
   { label: "העוזר העסקי", href: "/assistant" },
+  guideLink,
 ];
-const memberLinks = [
+const memberLinks: NavLink[] = [
   { label: "הבית שלי", href: "/home" },
   { label: "קורסים", href: "/courses" },
-  { label: "מטופלים", href: "/crm", feature: "clients" as const },
+  { label: "מטופלים", href: "/crm", feature: "clients" },
   { label: "לוח", href: "/board" },
   { label: "העוזר העסקי", href: "/assistant" },
+  guideLink,
 ];
 
 const tierLabels: Record<string, string> = {
@@ -94,7 +99,7 @@ export const Header = () => {
         {/* Desktop Nav */}
         <nav className="hidden md:flex items-center gap-1">
           {navLinks.map((link) => (
-            link.href.startsWith("/") ? (
+            link.href.startsWith("/") && !link.standalone ? (
               <Link
                 key={link.href}
                 to={link.href}
@@ -185,7 +190,7 @@ export const Header = () => {
         <nav className="md:hidden bg-card border-t border-border animate-fade-in">
           <div className="container py-4 flex flex-col gap-2">
             {navLinks.map((link) => (
-              link.href.startsWith("/") ? (
+              link.href.startsWith("/") && !link.standalone ? (
                 <Link
                   key={link.href}
                   to={link.href}

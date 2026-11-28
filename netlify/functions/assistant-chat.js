@@ -21,6 +21,8 @@ const USER_PER_DAY = 100;
 const TOTAL_PER_DAY = 600;            // circuit breaker for the whole system (budget protection)
 const OFF_TOPIC_WEIGHT = 3;           // an off-topic message counts 3 times against the daily limit
 const CLAUDE_TIMEOUT_MS = 22000;
+// the fixed answer when someone asks for a gift guide: the assistant shows a button to /guide, it does not write one
+const GUIDE_TEXT = 'אפשר ליצור מדריך מתנה מעוצב, עם הלוגו והצבעים שלכם, בכלי נפרד: ממלאים שאלון קצר ושומרים קובץ PDF.';
 const RETRY_DELAY_MS = Number(process.env.ASSISTANT_RETRY_MS ?? 1500);   // pause before the one retry on a rate limit / overload
 const MODEL_CHAT_DEFAULT = 'claude-haiku-5-5';
 const MODEL_PLAN_DEFAULT = 'claude-sonnet-5-5';
@@ -65,6 +67,7 @@ const BASE_RULES = `אתה "העוזר העסקי לקליניקה" של האת�
 - question: שאלה אחת ב-text. ב-options עד 4 תשובות מהירות קצרות (עד 30 תווים כל אחת), או מערך ריק אם אין טעם.
 - ready: יש מספיק מידע. ב-text משפט אחד קצר שאומר שאתה מכין תוכנית. options ריק.
 - reply: מותר רק אחרי שהוצגה תוכנית. תשובה עניינית וקצרה (עד כ-120 מילים) ב-text. options ריק.
+- guide: המטפל מבקש ליצור מדריך מתנה (מסמך קצר שנותנים בחינם לאנשים שמתעניינים), או עזרה בכתיבה או בעיצוב שלו. אל תכתוב את המדריך בעצמך. ב-text משפט קצר. options ריק. שאלה על שיווק שבה מדריך הוא רק רעיון אחד איננה guide.
 - off_topic: השאלה מחוץ לתחום. ב-text הפניה מנומסת קצרה (עד 200 תווים) עם הצעה לשאלה עסקית. options ריק.`;
 
 function ownerBlock(cfg) {
@@ -81,7 +84,7 @@ function buildChatSystem(cfg) { return BASE_RULES + ownerBlock(cfg); }
 function turnNote(turns, status, result) {
   if (status === 'done') {
     const r = result ? `\nהתוכנית שהוצגה למטפל: ערוץ: ${cleanText(result.channel, 200)}. סיכום: ${cleanText(result.business_summary, 600)}` : '';
-    return `מצב: התוכנית כבר הוצגה. עכשיו המטפל ממשיך לשוחח. השתמש ב-reply לשאלות עסקיות או ב-off_topic. אל תחזיר question או ready.${r}`;
+    return `מצב: התוכנית כבר הוצגה. עכשיו המטפל ממשיך לשוחח. השתמש ב-reply לשאלות עסקיות, ב-guide לבקשה למדריך מתנה, או ב-off_topic. אל תחזיר question או ready.${r}`;
   }
   if (turns >= MAX_QUESTION_TURNS) return `מצב: המטפל ענה ${turns} פעמים. זה מספיק: החזר עכשיו kind=ready.`;
   if (turns >= 3) return `מצב: המטפל ענה ${turns} פעמים. אם יש מספיק מידע להמלצה אחת טובה החזר ready, אחרת שאל שאלה אחת אחרונה.`;
@@ -103,7 +106,7 @@ const PLAN_RULES = `אתה כותב תוכנית קצרה ומעשית למטפ�
 const CHAT_SCHEMA = {
   type: 'object',
   properties: {
-    kind: { type: 'string', enum: ['question', 'ready', 'reply', 'off_topic'] },
+    kind: { type: 'string', enum: ['question', 'ready', 'reply', 'off_topic', 'guide'] },
     text: { type: 'string' },
     options: { type: 'array', items: { type: 'string' } },
   },
@@ -130,7 +133,8 @@ const PLAN_SCHEMA = {
 // ---------------------------------------------------------------------------------------------------------------
 function validateChatOutput(o) {
   if (!o || typeof o !== 'object') return null;
-  if (!['question', 'ready', 'reply', 'off_topic'].includes(o.kind)) return null;
+  if (!['question', 'ready', 'reply', 'off_topic', 'guide'].includes(o.kind)) return null;
+  if (o.kind === 'guide') return { kind: 'guide', text: GUIDE_TEXT, options: [] };
   const text = cleanText(o.text, 900);
   if (!text) return null;
   let options = Array.isArray(o.options) ? o.options.map((x) => cleanText(x, 40)).filter(Boolean).slice(0, 4) : [];
@@ -450,15 +454,17 @@ exports.handler = async (event) => {
     }
 
     const offTopic = out.kind === 'off_topic';
+    // a request for a guide is not an answer to a question: it is left out of the count and of the plan
+    const aside = offTopic || out.kind === 'guide';
     const offCount = (conv.off_topic_count || 0) + (offTopic ? 1 : 0);
-    userMsg.topic = !offTopic;
+    userMsg.topic = !aside;
     const asstMsg = { role: 'assistant', text: out.text, kind: out.kind, at: new Date().toISOString() };
-    if (offTopic) asstMsg.topic = false;
+    if (aside) asstMsg.topic = false;
     const locked = offTopic && offCount >= OFF_TOPIC_LOCK;
     await Promise.all([
       sbPatch(env, 'assistant_conversations', `id=eq.${conv.id}`, {
         messages: messages.concat([userMsg, asstMsg]),
-        turns: offTopic ? conv.turns || 0 : turns,
+        turns: aside ? conv.turns || 0 : turns,
         off_topic_count: offCount,
         status: locked ? 'locked' : conv.status,
         updated_at: new Date().toISOString(),
@@ -472,7 +478,7 @@ exports.handler = async (event) => {
       text: locked ? 'השיחה הזאת נסגרה כי היא לא קשורה לצד העסקי של הקליניקה. אפשר להתחיל שיחה חדשה.' : out.text,
       options: out.options,
       locked,
-      turns: offTopic ? conv.turns || 0 : turns,
+      turns: aside ? conv.turns || 0 : turns,
       max_turns: MAX_QUESTION_TURNS,
     });
   } catch (err) {

@@ -11,6 +11,7 @@
 // -> Claude -> ai_log_usage. Nothing the person wrote is stored or logged.
 import { LIMITS, QUESTIONS } from '../../src/guide/questions.js';
 import { ANSWERS, cleanText, fail, logUsage, refuse, requireAccess, rpc, sameOrigin, sbEnv, userIdOf } from '../lib/guide-common.mjs';
+import { allowCall } from '../lib/guide-rate.mjs';
 
 export const config = { path: '/api/guide/section' };
 
@@ -206,7 +207,7 @@ async function write({ env, userId, input, send, deadline }) {
   throw fail(last);
 }
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   const deadline = Date.now() + BUDGET_MS;
   if (req.method !== 'POST') return refuse('method');
   if (!sameOrigin(req)) return refuse('forbidden');
@@ -227,7 +228,9 @@ export default async function handler(req) {
 
     // consent and registration are checked on every call. The number of guides is enforced by authorize_write at the
     // first write of a guide; from then on this very guide is counted, so guide_quota must not stop it
-    try { await requireAccess(env, userId); } catch (e) { if (e.code !== 'guide_quota') throw e; }
+    let plan = null;
+    try { plan = (await requireAccess(env, userId)).plan; } catch (e) { if (e.code !== 'guide_quota') throw e; }
+    if (plan !== 'admin' && !(await allowCall({ userId, ip: context && context.ip, salt: env.key }))) return refuse('rate_limited');
     await rpc(env, 'gift_guide_authorize_write', { p_run_id: input.runId, p_user_id: userId });
   } catch (e) {
     if (!e || !e.code) console.error('[guide] section failed:', e && e.name);

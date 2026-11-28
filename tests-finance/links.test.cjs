@@ -19,8 +19,8 @@ function walk(dir, out = []) {
 }
 
 const routes = [...read('src/App.tsx').matchAll(/<Route path="([^"]+)"/g)].map(m => m[1]).filter(r => r !== '*');
-// served outside the React app (public/ folder)
-const STATIC = [/^\/carlos-dashboard\//];
+// served outside the React app (public/ folder), and the gift guide, a page of its own (guide.html, see _redirects)
+const STATIC = [/^\/carlos-dashboard\//, /^\/guide$/];
 const matches = (link, route) =>
   new RegExp('^' + route.replace(/:[A-Za-z]+/g, '[^/]+') + '$').test(link);
 

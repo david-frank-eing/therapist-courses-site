@@ -158,7 +158,7 @@ test('plan names are not shown to the public: home, hero, guest menu, footer', (
   assert.ok(!/PricingPreview/.test(read('src/pages/Index.tsx')), 'no plans section on the home page');
   assert.ok(!/\/pricing/.test(read('src/components/HeroSection.tsx')), 'no plans button in the hero');
   const header = read('src/components/Header.tsx');
-  const guest = /const guestLinks = \[([\s\S]*?)\];/.exec(header)[1];
+  const guest = /const guestLinks(?:: NavLink\[\])? = \[([\s\S]*?)\];/.exec(header)[1];
   assert.ok(!/pricing/.test(guest), 'no plans link in the guest menu');
   assert.ok(!/\/pricing/.test(read('src/components/Footer.tsx')), 'no plans link in the footer');
   assert.match(read('src/App.tsx'), /<Route path="\/pricing"/, 'the page itself still exists for signed-in flows');

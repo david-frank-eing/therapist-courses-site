@@ -183,6 +183,12 @@ export const ChatPanel = ({ userId, initial, onNewChat, onSaved }: Props) => {
             <div key={i} className={b.role === "user" ? "flex justify-start" : "flex justify-end"}>
               <div className={`max-w-[88%] rounded-2xl px-4 py-2 whitespace-pre-line text-right ${b.role === "user" ? "bg-brand-orange/15 text-foreground" : "bg-muted text-foreground"}`}>
                 {b.text}
+                {/* a full page load: /guide is a page of its own, outside the site's router */}
+                {b.role === "assistant" && b.kind === "guide" && (
+                  <div className="mt-2">
+                    <Button asChild variant="cta" size="sm"><a href="/guide">יצירת מדריך מתנה</a></Button>
+                  </div>
+                )}
               </div>
             </div>
           ))}

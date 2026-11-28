@@ -47,8 +47,9 @@ test('courses: every data-area code in the registry is on a component, and the o
     'src/components/assistant/ChatPanel.tsx', 'src/components/assistant/SavedPlans.tsx',
     'src/components/assistant/MyConversations.tsx', 'src/components/admin/AssistantManager.tsx',
     'src/components/WorkshopSection.tsx', 'src/components/WorkshopPopup.tsx', 'src/components/admin/WorkshopManager.tsx',
-    'src/components/admin/SeoManager.tsx'].map(read).join('\n');
-  const marked = new Set((files.match(/data-area="K\d+"/g) || []).map(m => m.slice(11, -1)));
+    'src/components/admin/SeoManager.tsx', 'src/guide/gate.js', 'src/guide/main.js'].map(read).join('\n');
+  // in a component: data-area="K1"; in the plain page /guide: 'data-area': 'K1' or setAttribute('data-area', 'K1')
+  const marked = new Set([...files.matchAll(/data-area(?:="|': '|', ')(K\d+)/g)].map(m => m[1]));
   const wanted = new Set(courses.areas.filter(a => /data-area/.test(a.sel || '')).map(a => a.code));
   assert.deepStrictEqual([...marked].sort(), [...wanted].sort());
 });

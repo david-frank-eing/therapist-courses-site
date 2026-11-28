@@ -5,6 +5,7 @@ import './guide.css';
 import { supabase } from '../integrations/supabase/client';
 import { telHref, contactOk, contactLinks as linksOf } from './contact.js';
 import { LIMITS, QUESTIONS } from './questions.js';
+import { gatePanel, consentCard } from './gate.js';
 
 /* ---------- constants ---------- */
 const KEY = 'hakol-gift-guide-draft-v1';
@@ -100,7 +101,7 @@ const EXAMPLE = {
 
 /* ---------- state ---------- */
 function blankState() {
-  return { v: 1, savedAt: 0, example: false, name: '', gender: 'f', answers: {}, samples: ['', '', ''],
+  return { v: 1, savedAt: 0, owner: null, example: false, name: '', gender: 'f', answers: {}, samples: ['', '', ''],
     contact: { phone: '', whatsapp: true, site: '', instagram: '', facebook: '', tiktok: '', email: '' }, fontScale: 1,
     brand: { feel: 'calm', ...FEELS.calm, logo: null, logoColors: [] },
     voice: null, directions: [], dirRuns: 0, runId: null, chosen: null, written: null, writtenFor: null,
@@ -149,6 +150,7 @@ function saveNow() {
   clearTimeout(saveT); saveT = 0;
   if (S.done) return;
   try {
+    if (!S.example && !S.owner && userId) S.owner = userId;
     S.savedAt = Date.now();
     localStorage.setItem(KEY, JSON.stringify(S, (k, v) => (k === 'live' ? undefined : v)));
     storageOK = true;
@@ -167,6 +169,7 @@ const ui = { editing: new Set(), rewriting: new Set(), dirBusy: false, dirErr: '
 
 /* ---------- the AI: only through the site's server ---------- */
 let signedIn = null;                           // null until the browser's session was read
+let userId = null, userEmail = '';
 // Noa's example never calls the AI (decided 28/11/2026): it would use up one of the person's two guides
 const aiUsable = () => !S.example && signedIn === true;
 const canWrite = () => aiUsable() && !!S.runId;
@@ -181,7 +184,7 @@ const writeWhyNot = () => (aiUsable() ? 'קודם צריך לבקש הצעות �
 async function callModel(step, body, signal, onText) {
   const { data } = await supabase.auth.getSession();
   const jwt = data && data.session && data.session.access_token;
-  if (!jwt) { signedIn = false; throw { code: 'not_registered', counted: false, message: 'כדי להשתמש במחולל צריך להתחבר לאתר.' }; }
+  if (!jwt) { signedIn = false; setTimeout(render, 0); throw { code: 'not_registered', counted: false, message: 'כדי להשתמש במחולל צריך להתחבר לאתר.' }; }
   const lost = counted => (signal && signal.aborted ? { code: 'cancelled', counted: true } : { code: 'network', counted });
   let res;
   try {
@@ -508,6 +511,8 @@ function extras(cls) {
     h('p', { class: 'quota' }, `בקשות להצעות: ${S.dirRuns} מתוך ${LIMITS.dirRuns} · קריאות כתיבה: ${S.writeCalls} מתוך ${LIMITS.writeCalls}`),
     h('p', null, S.done ? 'הטיוטה נמחקה מהדפדפן.' : storageOK ? 'הטיוטה נשמרת רק בדפדפן הזה, ל־7 ימים.' : 'הדפדפן חוסם שמירה. אל תסגרו את הדף לפני שתורידו את המדריך.'),
     ai && h('p', { class: 'ainote' }, ai),
+    userEmail ? h('p', { class: 'who' }, 'מחוברים: ', h('bdi', { dir: 'ltr' }, userEmail), ' · ',
+      h('button', { type: 'button', class: 'linkbtn', onclick: () => { flushSave(); supabase.auth.signOut(); } }, 'התנתקות')) : null,
     h('button', { type: 'button', class: 'linkbtn', onclick: () => {
       if (!ui.confirmDelete) { ui.confirmDelete = true; renderRail(); setTimeout(() => { ui.confirmDelete = false; renderRail(); }, 4000); return; }
       ui.confirmDelete = false; stopAll(); clearDraft(); S = exampleState(false); go(1);
@@ -515,9 +520,10 @@ function extras(cls) {
 }
 function renderRail() {
   const rail = $('#rail');
+  if (signedIn !== true) return rail.replaceChildren();
   document.querySelectorAll('#rail .sheet-wrap').forEach(w => ro.unobserve(w));
   rail.replaceChildren(
-    h('nav', { 'aria-label': 'שלבים' }, h('ol', { class: 'steps' }, STEPS.map(([n, l]) => {
+    h('nav', { 'aria-label': 'שלבים', 'data-area': 'K60' }, h('ol', { class: 'steps' }, STEPS.map(([n, l]) => {
       const done = stepDone(n);
       return h('li', null, h('button', { type: 'button', class: done ? 'done' : null, 'aria-current': S.step === n ? 'step' : null,
         disabled: !reachable(n), onclick: () => go(n) }, h('span', { class: 'num', 'aria-hidden': 'true' }, done && S.step !== n ? '✓' : String(n)), h('span', null, l)));
@@ -529,8 +535,16 @@ function renderRail() {
 function render() {
   document.querySelectorAll('#main .sheet-wrap').forEach(w => ro.unobserve(w));
   const main = $('#main');
+  // whoever is not signed in sees the registration first, and nothing of a draft
+  $('.shell').classList.toggle('gated', signedIn !== true);
+  if (signedIn !== true) {
+    main.replaceChildren(signedIn === null ? h('p', { class: 'muted loading', role: 'status' }, 'טוען…') : gatePanel(h, render));
+    return renderRail();
+  }
   const panelEl = [null, step1, step2, step3, step4, step5][S.step]();
-  main.replaceChildren(...[banner(), panelEl, extras('narrow-only')].filter(Boolean));
+  const consent = ui.needConsent ? consentCard(h, () => { ui.needConsent = false; ui.dirErr = ''; parts().forEach(p => { p.err = ''; }); render(); }) : null;
+  panelEl.setAttribute('data-area', 'K61');
+  main.replaceChildren(...[consent, banner(), panelEl, extras('narrow-only')].filter(Boolean));
   renderRail();
 }
 function banner() {
@@ -694,8 +708,6 @@ function step3() {
     ctrl.append(h('button', { type: 'button', class: 'btn', disabled: !canAsk, onclick: runDirections }, 'עוד שלוש הצעות'), h('span', { class: 'hint' }, 'אפשר לבקש הצעות חדשות פעם אחת, לפני שהכתיבה מתחילה.'));
   }
   if (!aiUsable()) ctrl.append(h('p', { class: 'err' }, aiWhyNot()));
-  // the sign-up form of the page itself comes in stage 5; until then, the site's sign-in page and back
-  if (!S.example && signedIn === false) ctrl.append(h('a', { class: 'btn primary', href: '/auth?redirect=/guide' }, 'להתחברות'));
   if (ui.dirErr) ctrl.append(h('p', { class: 'err', role: 'alert' }, ui.dirErr));
   if (ctrl.childNodes.length) p.append(ctrl);
 
@@ -745,6 +757,7 @@ async function runDirections() {
     // both requests of this guide failed and nothing came back: the next click opens a new guide
     if (!draft.directions.length && draft.dirRuns >= LIMITS.dirRuns) { draft.runId = null; draft.dirRuns = 0; }
     ui.dirErr = errCopy(e);
+    if (e.code === 'no_consent') ui.needConsent = true;
   } finally {
     ui.dirBusy = false; save();
     if (S.step === 3) render(); else renderRail();
@@ -812,6 +825,7 @@ async function writePart(id, req, onStart) {
     if (e && e.code === 'write_calls_quota') draft.writeCalls = LIMITS.writeCalls;
     part.status = prev ? 'done' : (e && e.code === 'cancelled' ? 'idle' : 'error');
     part.err = e && e.code === 'cancelled' ? '' : errCopy(e);
+    if (e && e.code === 'no_consent' && !ui.needConsent) { ui.needConsent = true; setTimeout(render, 0); }
   } finally {
     ui.ctls.delete(ctl); delete part.live;
     if (S === draft) { save(); refreshPart(id); updateSummary(); renderRail(); }
@@ -1119,9 +1133,12 @@ addEventListener('pagehide', flushSave);
 render();
 // the same session as the rest of the site (same address, same browser storage)
 supabase.auth.onAuthStateChange((_event, session) => {
-  if (signedIn === !!session) return;
-  signedIn = !!session;
-  if (S.step === 3) return render();
-  const note = document.querySelector('#main .extras'); if (note) note.replaceWith(extras('narrow-only'));
-  renderRail();
+  const user = session && session.user;
+  if (signedIn === !!user && userId === (user ? user.id : null)) return;
+  signedIn = !!user; userId = user ? user.id : null; userEmail = (user && user.email) || '';
+  ui.needConsent = false; ui.dirErr = '';
+  // another person on the same computer: the earlier draft is not theirs
+  if (userId && S.owner && S.owner !== userId) { stopAll(); clearDraft(); S = exampleState(false); }
+  if (!userId) stopAll();
+  render();
 });

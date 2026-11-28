@@ -1,12 +1,13 @@
 // ai-opt-in.js
 // Netlify function: a signed-in user ticked "I agree to receive updates" (25/11/2026). Who it is comes only from
-// the Supabase JWT; the database function ai_marketing_opt_in records it. The source and the version of the wording
-// are fixed here, never taken from the browser.
+// Supabase JWT; the database function ai_marketing_opt_in records it. The version of the wording is fixed here;
+// the source is one of the two places that show the box (the assistant, or the gift guide).
 //
-// POST body:  { consent: true }
+// POST body:  { consent: true, source?: "bot" | "guide" }
 // Header:     Authorization: Bearer <supabase jwt>
 
 const CONSENT_SOURCE = 'bot';
+const SOURCES = ['bot', 'guide'];
 const CONSENT_VERSION = 'v1-2026-11';   // change together with the wording shown next to the checkbox
 
 const json = (statusCode, obj) => ({ statusCode, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body: JSON.stringify(obj) });
@@ -35,7 +36,7 @@ exports.handler = async (event) => {
     const r = await fetch(`${url}/rest/v1/rpc/ai_marketing_opt_in`, {
       method: 'POST',
       headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_user_id: userId, p_source: CONSENT_SOURCE, p_consent_version: CONSENT_VERSION }),
+      body: JSON.stringify({ p_user_id: userId, p_source: SOURCES.includes(body.source) ? body.source : CONSENT_SOURCE, p_consent_version: CONSENT_VERSION }),
     });
     if (!r.ok) {
       const e = await r.json().catch(() => ({}));

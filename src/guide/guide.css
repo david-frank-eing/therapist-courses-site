@@ -209,6 +209,20 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
 .sumbar{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:5;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--sunk);border:1px solid var(--line)}
 .sumbar .grow{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:6px 18px}
 .sumbar b{font-variant-numeric:tabular-nums}
+.shell.gated{grid-template-columns:minmax(0,560px);justify-content:center}
+.shell.gated .rail{display:none}
+.gateform{display:flex;flex-direction:column;gap:14px;align-items:stretch}
+.gateform .btn{align-self:flex-start}
+.gateform .note a,.consent a{color:inherit;text-decoration:underline}
+.consent{display:flex;flex-direction:column;gap:2px}
+.consent .check{align-items:flex-start;align-self:stretch;line-height:1.55;font-size:14.5px}
+.consent .check input{flex:none;width:20px;height:20px;margin-top:2px}
+.consent a{margin-inline-start:30px;font-size:14px;color:var(--soft)}
+.gatealt{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center}
+.gatealt a{color:var(--soft);font-size:14px}
+.gatebox{display:flex;flex-direction:column;gap:10px;border:1.5px solid var(--accent);border-radius:12px;background:var(--paper);padding:16px 18px}
+.gatebox p{margin:0}
+.who{overflow-wrap:anywhere}
 .sumbar .why{flex-basis:100%;margin:0;font-size:14px;line-height:1.5;color:var(--soft)}
 .parts{display:flex;flex-direction:column;gap:14px}
 .part{border:1px solid var(--line);border-radius:12px;background:var(--paper);min-width:0}

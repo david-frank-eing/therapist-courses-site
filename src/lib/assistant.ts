@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 // assistant-chat, which keeps the key, the history and the limits. Saved plans live in the table business_plans
 // (own rows only, enforced by RLS), conversations in assistant_conversations (read and delete own rows only).
 
-export type ReplyKind = "question" | "ready" | "reply" | "off_topic" | "plan";
+export type ReplyKind = "question" | "ready" | "reply" | "off_topic" | "plan" | "guide";
 
 export interface PlanResult {
   business_summary: string;

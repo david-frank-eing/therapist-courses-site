@@ -9,6 +9,7 @@
 // (counts the request, also when the call then fails) -> Claude -> ai_log_usage. Content is not stored anywhere.
 import { LIMITS, QUESTIONS } from '../../src/guide/questions.js';
 import { askClaude, cleanText, fail, json, refuse, requireAccess, rpc, sameOrigin, sbEnv, userIdOf } from '../lib/guide-common.mjs';
+import { allowCall } from '../lib/guide-rate.mjs';
 
 export const config = { path: '/api/guide/directions' };
 
@@ -85,7 +86,7 @@ function readInput(body) {
   return { runId, answers, samples, previous };
 }
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   if (req.method !== 'POST') return refuse('method');
   if (!sameOrigin(req)) return refuse('forbidden');
   const env = sbEnv();
@@ -103,7 +104,8 @@ export default async function handler(req) {
     if (QUESTIONS.some((q) => q.req && !input.answers[q.id])) return refuse('missing_answers');
     if (!process.env.ANTHROPIC_API_KEY) return refuse('unavailable');   // before anything is counted
 
-    await requireAccess(env, userId);
+    const access = await requireAccess(env, userId);
+    if (access.plan !== 'admin' && !(await allowCall({ userId, ip: context && context.ip, salt: env.key }))) return refuse('rate_limited');
 
     // a guide is opened in the database only at its first request for directions
     let runId = input.runId, used = 0;

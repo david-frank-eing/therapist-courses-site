@@ -16,7 +16,7 @@ test('/guide is its own page: built, routed before the site catch-all, and its t
   const redirects = read('public/_redirects');
   assert.ok(redirects.indexOf('/guide ') >= 0 && redirects.indexOf('/guide ') < redirects.indexOf('/*'), 'the guide line comes first');
   assert.match(read('netlify/edge-functions/seo-meta.js'), /excludedPath: \["\/guide", "\/guide\.html",/);
-  assert.match(html, /<meta name="robots" content="noindex" \/>/, 'not public before the launch (remove in stage 5)');
+  assert.ok(!/noindex/.test(html), 'stage 5: the page may appear in search');
 });
 
 test('the security policy: no script inside the page, nothing from other sites, fonts served from the site', () => {
