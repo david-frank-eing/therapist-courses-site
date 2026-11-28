@@ -515,7 +515,7 @@ export interface Database {
           p_model: string;
           p_input_tokens: number;
           p_output_tokens: number;
-          p_cost_usd: number | null;
+          p_cost_usd: number;
         };
         Returns: undefined;
       };

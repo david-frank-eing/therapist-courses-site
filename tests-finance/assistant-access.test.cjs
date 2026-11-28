@@ -154,7 +154,7 @@ test('an inner retry is summed into the same row; a paid but unusable answer is 
   });
 });
 
-test('a failing log does not take the answer away; an unknown model gets no invented price', async () => {
+test('a failing log does not take the answer away; an unknown model is recorded with cost 0 (never empty)', async () => {
   const w = world({ rpcFail: { ai_log_usage: 'boom' } });
   await run(w, async () => {
     assert.strictEqual((await say()).statusCode, 200);
@@ -164,7 +164,7 @@ test('a failing log does not take the answer away; an unknown model gets no inve
   await run(other, async () => {
     process.env.ASSISTANT_MODEL_CHAT = 'claude-other';
     await say();
-    assert.strictEqual(logs(other)[0].args.p_cost_usd, null);
+    assert.strictEqual(logs(other)[0].args.p_cost_usd, 0);
     assert.ok(other.errors.some(e => e.includes('no price for model')));
   });
 });

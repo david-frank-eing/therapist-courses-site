@@ -55,5 +55,5 @@ export default async (request, context) => {
 // pages only: not the scripts, styles, images and the dashboard (which would only cost time)
 export const config = {
   path: "/*",
-  excludedPath: ["/assets/*", "/fonts/*", "/carlos-dashboard/*", "/.netlify/*", "/*.js", "/*.css", "/*.png", "/*.jpg", "/*.svg", "/*.ico", "/*.json", "/*.txt", "/*.webp", "/*.woff2"],
+  excludedPath: ["/guide", "/guide.html", "/assets/*", "/fonts/*", "/carlos-dashboard/*", "/.netlify/*", "/*.js", "/*.css", "/*.png", "/*.jpg", "/*.svg", "/*.ico", "/*.json", "/*.txt", "/*.webp", "/*.woff2"],
 };

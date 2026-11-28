@@ -289,12 +289,12 @@ async function checkAccess(env, userId) {
 
 // one row per message that reached Claude. Never throws: the person already has an answer.
 async function logAiUsage(env, userId, meter) {
-  if (meter.unpriced) console.error('[assistant-chat] no price for model', meter.model, '- cost not recorded');
+  if (meter.unpriced) console.error('[assistant-chat] no price for model', meter.model, '- recorded with cost 0');
   try {
     await sbRpc(env, 'ai_log_usage', {
       p_user_id: userId, p_tool: 'bot', p_guide_run_id: null, p_step: 'bot_message', p_model: meter.model,
       p_input_tokens: meter.inputTokens, p_output_tokens: meter.outputTokens,
-      p_cost_usd: meter.unpriced ? null : Number(meter.cost.toFixed(8)),
+      p_cost_usd: Number(meter.cost.toFixed(8)),   // never empty (the column refuses it): 0 for a model without a price
     });
   } catch (e) { console.error('[assistant-chat] ai_log_usage failed:', e && e.message); }
 }
