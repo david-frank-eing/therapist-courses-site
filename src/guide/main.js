@@ -1,19 +1,15 @@
 // The gift-guide generator (/guide). Ported from the approved prototype (docs/gift-guide-prototype.html, 28/11/2026).
-// Stage 1: the template, Noa's example and printing to PDF. The AI is not connected yet.
-// Nothing here is sent anywhere: the draft lives in this browser only, for 7 days.
+// The three directions come from the site's server (stage 3). Writing the guide itself is connected in stage 4.
+// The draft lives in this browser only, for 7 days. Contact details and the logo are never sent.
 import './guide.css';
+import { supabase } from '../integrations/supabase/client';
 import { telHref, contactOk, contactLinks as linksOf } from './contact.js';
+import { LIMITS, QUESTIONS } from './questions.js';
 
 /* ---------- constants ---------- */
 const KEY = 'hakol-gift-guide-draft-v1';
 const WEEK_MS = 7 * 24 * 3600 * 1000;
-const LIMITS = { answer: 1200, sample: 2000, rewrite: 200, dirRuns: 2, writeCalls: 12 };
 const FS_MIN = 0.9, FS_MAX = 1.25;
-// באתר: אותם מודלים, דרך /api/guide/directions ו־/api/guide/section
-const MODELS = {
-  directions: { model: 'claude-haiku-5-5', modelTier: 'quick' },
-  section: { model: 'claude-sonnet-5-5', modelTier: 'default' },
-};
 const MARK_SPLIT = /\s*\[לבדיקה\]/;
 const MARK_ALL = /\s*\[לבדיקה\]/g;
 const BOUNDARY = /^([\s\S]*[.!?:;][״"']?\s+)?([\s\S]*)$/;
@@ -27,18 +23,6 @@ const FEELS = {
   energy: { label: 'אנרגטי',  brand: '#E09F3E', bg: '#FFF8EC', ink: '#2B3A55' },
 };
 
-const QUESTIONS = [
-  { id: 'q1',  text: 'מה התחום הטיפולי שלכם, ואיך נראה טיפול אצלכם?', req: true },
-  { id: 'q2',  text: 'מי המטופלים שאתם הכי אוהבים לעזור להם? גיל, מצב, ומה הם עושים ביום־יום.', req: true },
-  { id: 'q3',  text: 'מה בדרך כלל מביא אותם אליכם? מה הם אומרים בשיחה הראשונה?' },
-  { id: 'q4',  text: 'איזו בעיה אחת הם סוחבים הכי הרבה זמן לפני שהם מגיעים?', req: true },
-  { id: 'q5',  text: 'מה הם ניסו לבד לפני שהגיעו, ולמה זה לא עבד?' },
-  { id: 'q6',  text: 'מה אתם ממליצים להם לעשות בבית? תנו 3–5 דוגמאות.', req: true },
-  { id: 'q7',  text: 'אילו טעויות אתם רואים שוב ושוב?' },
-  { id: 'q8',  text: 'ספרו סיפור אחד או שניים מהקליניקה, בלי פרטים מזהים.', hint: 'בלי שם, בלי מקום עבודה מדויק ובלי שום פרט שמאפשר לזהות את המטופל.' },
-  { id: 'q9',  text: 'אילו משפטים אתם חוזרים עליהם מול מטופלים?' },
-  { id: 'q10', text: 'מה מבדיל אתכם ממטפלים אחרים בתחום?' },
-];
 const CONTACT_FIELDS = [
   { k: 'phone', label: 'טלפון (חובה)', type: 'tel', ph: '050-0000000', auto: 'tel' },
   { k: 'site', label: 'אתר או קישור לקביעת תור', type: 'text', ph: 'www.example.co.il', mode: 'url' },
@@ -114,24 +98,7 @@ const EXAMPLE = {
   ],
 };
 
-/* ---------- prompts (מבוססים על סעיף 4 באפיון) ---------- */
-const DIR_RULES = `אתה עורך תוכן שעוזר למטפלים עצמאיים ליצור מדריך מתנה: מסמך קצר ומעשי שאנשים מקבלים בחינם, כדי להכיר את המטפל.
-
-תקבל את התשובות של המטפל לשאלון, ו־2–3 דוגמאות כתיבה.
-
-כללים:
-- השתמש רק במה שכתוב בתשובות. אל תמציא מחקרים, נתונים, ציטוטים או הבטחות לתוצאה.
-- מדוגמאות הכתיבה למד רק את הטון והסגנון. אל תעתיק מהן משפטים או תוכן.
-- עברית פשוטה וחמה, משפטים קצרים, בלי מונחים מקצועיים שאדם רגיל לא מכיר.
-- כל משפט או כותרת שנוגעים לבריאות, לכאב או לבטיחות, סיים ב־[לבדיקה].
-
-המשימה: הצע 3 כיוונים שונים זה מזה למדריך. לכל כיוון: כותרת, למי הוא מיועד, בעיה אחת שהוא פותר, 4–6 ראשי פרקים, ופסקת פתיחה לדוגמה.
-
-קבע גם את הקול של המדריך: באיזו לשון פונים לקורא (female, male או plural, לפי הקהל שהמטפל תיאר), ושלוש מילים שמתארות את הטון.
-
-החזר JSON בלבד, לפי המבנה הזה, בלי טקסט נוסף:
-{"voice":{"reader_address":"female | male | plural","tone":["חם","רגוע","מעשי"]},"directions":[{"title":"כותרת המדריך","audience":"למי הוא מיועד","problem":"הבעיה האחת שהוא פותר","sections":["כותרת חלק 1","כותרת חלק 2"],"opening":"פסקת פתיחה לדוגמה"}]}`;
-
+/* ---------- prompts of the writing step (move to the server in stage 4) ---------- */
 const WRITE_RULES = `אתה כותב מדריך מתנה בשם המטפל, בקול שלו. המדריך נכתב חלק אחרי חלק, וכל קריאה כותבת חלק אחד בלבד.
 
 תקבל: פרטי המטפל, התשובות שלו לשאלון, דוגמאות כתיבה, הכיוון שנבחר עם כל ראשי הפרקים, הקול שנקבע, ואיזה חלק לכתוב עכשיו.
@@ -152,13 +119,6 @@ function context() {
   const qa = QUESTIONS.map((q, i) => `${i + 1}. ${q.text}\n${(S.answers[q.id] || '').trim() || '(לא נענה)'}`).join('\n\n');
   const ss = S.samples.map(s => s.trim().slice(0, LIMITS.sample)).filter(Boolean).map((s, i) => `--- דוגמה ${i + 1} ---\n${s}`).join('\n\n') || '(לא צורפו)';
   return `פרטי המטפל:\nשם: ${S.name.trim()}\nכותב על עצמו בלשון: ${S.gender === 'm' ? 'זכר' : 'נקבה'}\n\nפרטי קשר (מופיעים במדריך אוטומטית: הטלפון בתחתית כל עמוד, וכל הקישורים בעמוד האחרון):\n${contactSummary()}\n\nהתשובות לשאלון:\n${qa}\n\nדוגמאות כתיבה (רק לטון ולסגנון):\n${ss}`;
-}
-function directionsPrompt() {
-  let p = DIR_RULES + '\n\n' + context();
-  if (S.directions.length) {
-    p += '\n\nאלה הכיוונים שכבר הוצעו. הצע 3 כיוונים חדשים ושונים מהם:\n' + S.directions.map(d => '- ' + d.title).join('\n');
-  }
-  return p;
 }
 function directionBlock() {
   const d = S.directions[S.chosen];
@@ -182,7 +142,7 @@ function blankState() {
   return { v: 1, savedAt: 0, example: false, name: '', gender: 'f', answers: {}, samples: ['', '', ''],
     contact: { phone: '', whatsapp: true, site: '', instagram: '', facebook: '', tiktok: '', email: '' }, fontScale: 1,
     brand: { feel: 'calm', ...FEELS.calm, logo: null, logoColors: [] },
-    voice: null, directions: [], dirRuns: 0, chosen: null, writtenFor: null,
+    voice: null, directions: [], dirRuns: 0, runId: null, chosen: null, writtenFor: null,
     frame: null, sections: [], writeCalls: 0, step: 1, done: false };
 }
 function exampleState(withGuide) {
@@ -241,36 +201,38 @@ function clearPrint() {
 function clearDraft() { clearTimeout(saveT); saveT = 0; try { localStorage.removeItem(KEY); } catch (e) {} }
 
 let S = load() || exampleState(false);
-const ui = { editing: new Set(), rewriting: new Set(), dirBusy: false, dirErr: '', dirLive: '', dirCtl: null,
+const ui = { editing: new Set(), rewriting: new Set(), dirBusy: false, dirErr: '',
   writing: false, stopReq: false, ctls: new Set(), confirmWrite: false, confirmDelete: false, dlMsg: '', printed: false };
 
-/* ---------- the AI (connected in stages 3 and 4) ---------- */
-// 'off' until the two server functions exist: /api/guide/directions and /api/guide/section
-let aiState = 'off';
+/* ---------- the AI: only through the site's server ---------- */
+const WRITING_CONNECTED = false;               // stage 4: /api/guide/section
+let signedIn = null;                           // null until the browser's session was read
 // Noa's example never calls the AI (decided 28/11/2026): it would use up one of the person's two guides
-const aiUsable = () => !S.example && (aiState === 'ready' || aiState === 'pending');
+const aiUsable = () => !S.example && signedIn === true;
+const canWrite = () => aiUsable() && WRITING_CONNECTED;
 const aiWhyNot = () => (S.example
   ? 'בדוגמה של נועה אין כתיבה אוטומטית. אפשר לראות את המדריך המוכן, או ללחוץ ״להתחיל מדריך משלי״.'
-  : 'הכתיבה האוטומטית עוד לא מחוברת בדף הזה.');
-const BLOCKING = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed']);
+  : signedIn === false ? 'כדי לקבל כיוונים צריך להתחבר לאתר.' : 'בודקים את ההתחברות…');
+const writeWhyNot = () => (S.example || signedIn !== true ? aiWhyNot() : 'כתיבת המדריך עוד לא מחוברת בדף הזה.');
 
-// the one door to Claude. Stages 3 and 4 replace the body with a request to the site's server
-async function callModel(step, prompt, onText, signal) {
-  throw { code: 'unavailable' };
-}
-function parseLoose(t) {
-  try { return JSON.parse(t); } catch (e) {}
-  const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e) {} }
-  throw { code: 'invalid_json' };
+// the one door to Claude: a request to the site's server, which builds the prompt, checks the account and counts
+async function callModel(step, body, signal) {
+  const { data } = await supabase.auth.getSession();
+  const jwt = data && data.session && data.session.access_token;
+  if (!jwt) { signedIn = false; throw { code: 'not_registered', message: 'כדי להשתמש במחולל צריך להתחבר לאתר.' }; }
+  let res;
+  try {
+    res = await fetch('/api/guide/' + step, { method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jwt }, body: JSON.stringify(body) });
+  } catch (e) { throw { code: e && e.name === 'AbortError' ? 'cancelled' : 'network' }; }
+  const out = await res.json().catch(() => null);
+  if (!res.ok || !out) throw { code: (out && out.code) || 'error', message: out && out.error, runId: out && out.run_id, used: out && out.directions_used };
+  return out;
 }
 function errCopy(e) {
+  if (e && e.message && typeof e.message === 'string' && /[\u0590-\u05FF]/.test(e.message)) return e.message;   // the server's own words
   switch (e && e.code) {
-    case 'unavailable': return aiWhyNot();
-    case 'rate_limited': return e.reason === 'usage_limit'
-      ? 'הגעתם למגבלת השימוש בחשבון Claude שלכם. נסו שוב מאוחר יותר.'
-      : 'יותר מדי בקשות בבת אחת. חכו דקה ונסו שוב.';
-    case 'session_expired': return 'צריך להתחבר שוב ל־Claude, ואז לנסות שוב.';
+    case 'network': return 'אין חיבור לאתר. בדקו את הרשת ונסו שוב.';
     case 'refused': return 'Claude לא כתב את החלק הזה. נסחו את הבקשה אחרת ונסו שוב.';
     case 'invalid_json': return 'התשובה הגיעה במבנה לא תקין. נסו שוב.';
     case 'empty_completion': return 'לא התקבלה תשובה. נסו שוב.';
@@ -746,14 +708,15 @@ function step3() {
   const canAsk = !missing.length && aiUsable() && !ui.dirBusy && S.dirRuns < LIMITS.dirRuns;
   const ctrl = h('div', { class: 'status' });
   if (ui.dirBusy) {
-    ctrl.append(h('span', { class: 'thinking', id: 'dir-live', role: 'status' }, dirLiveText()),
-      h('button', { type: 'button', class: 'btn small', onclick: () => ui.dirCtl && ui.dirCtl.abort() }, 'עצירה'));
+    ctrl.append(h('span', { class: 'thinking', id: 'dir-live', role: 'status' }, 'Claude חושב על כיוונים… זה לוקח כמה שניות.'));
   } else if (!S.directions.length) {
     ctrl.append(h('button', { type: 'button', class: 'btn primary', disabled: !canAsk, onclick: runDirections }, 'הציעו לי כיוונים'));
   } else if (S.dirRuns < LIMITS.dirRuns) {
     ctrl.append(h('button', { type: 'button', class: 'btn', disabled: !canAsk, onclick: runDirections }, 'עוד שלושה כיוונים'), h('span', { class: 'hint' }, 'אפשר לבקש כיוונים חדשים פעם אחת.'));
   }
   if (!aiUsable()) ctrl.append(h('p', { class: 'err' }, aiWhyNot()));
+  // the sign-up form of the page itself comes in stage 5; until then, the site's sign-in page and back
+  if (!S.example && signedIn === false) ctrl.append(h('a', { class: 'btn primary', href: '/auth?redirect=/guide' }, 'להתחברות'));
   if (ui.dirErr) ctrl.append(h('p', { class: 'err', role: 'alert' }, ui.dirErr));
   if (ctrl.childNodes.length) p.append(ctrl);
 
@@ -778,31 +741,34 @@ function step3() {
     : [ui.confirmWrite ? 'לחצו שוב: הטיוטה הקיימת תוחלף' : 'כתבו את המדריך', () => {
       if (replacing && !ui.confirmWrite) { ui.confirmWrite = true; render(); return; }
       ui.confirmWrite = false; startWriting();
-    }, !dir || !aiUsable()];
+    }, !dir || !canWrite()];
+  if (dir && !sameWritten && aiUsable() && !WRITING_CONNECTED) p.append(h('p', { class: 'note' }, writeWhyNot()));
   p.append(navRow(['סגנון ומיתוג', () => go(2)], next));
   return p;
 }
-function dirLiveText() {
-  const titles = [...ui.dirLive.matchAll(/"title"\s*:\s*"((?:[^"\\]|\\.)*)"/g)].map(m => m[1]);
-  return titles.length ? 'Claude כותב: ' + titles.map(t => clean(t.replace(/\\"/g, '"'))).join(' · ') : 'Claude חושב על כיוונים…';
-}
 async function runDirections() {
-  if (ui.dirBusy || S.dirRuns >= LIMITS.dirRuns) return;
-  ui.dirBusy = true; ui.dirErr = ''; ui.dirLive = ''; S.dirRuns++;
-  const ctl = new AbortController(); ui.dirCtl = ctl;
+  if (ui.dirBusy || !aiUsable() || S.dirRuns >= LIMITS.dirRuns) return;
+  ui.dirBusy = true; ui.dirErr = '';
+  const draft = S;                             // the person may delete the draft while waiting
   save(); if (S.step === 3) render();
   try {
-    const data = await callModel('directions', directionsPrompt(), t => { ui.dirLive = t; const el = $('#dir-live'); if (el) el.textContent = dirLiveText(); }, ctl.signal);
+    // only what the directions need: no name, no contact details, no logo
+    const data = await callModel('directions', { run_id: draft.runId, answers: draft.answers, samples: draft.samples,
+      previous: draft.directions.map(d => d.title) });
     const v = validDirections(data);
     if (!v) throw { code: 'invalid_json' };
-    S.voice = v.voice;
-    S.directions = [...S.directions, ...v.directions.map(d => ({ ...d, batch: S.dirRuns }))];
+    draft.runId = data.run_id; draft.dirRuns = data.directions_used;     // the server counts
+    draft.voice = v.voice;
+    draft.directions = [...draft.directions, ...v.directions.map(d => ({ ...d, batch: draft.dirRuns }))];
   } catch (e) {
-    S.dirRuns--;                                   // בניסיון: בקשה שנכשלה לא נספרת
-    if (!(e && e.code === 'cancelled')) ui.dirErr = errCopy(e);
-    if (e && BLOCKING.has(e.code)) aiState = 'blocked';
+    if (e.runId) draft.runId = e.runId;
+    if (e.used) draft.dirRuns = e.used;
+    else if (e.code === 'directions_quota') draft.dirRuns = LIMITS.dirRuns;
+    // both requests of this guide failed and nothing came back: the next click opens a new guide
+    if (!draft.directions.length && draft.dirRuns >= LIMITS.dirRuns) { draft.runId = null; draft.dirRuns = 0; }
+    ui.dirErr = errCopy(e);
   } finally {
-    ui.dirBusy = false; ui.dirCtl = null; save();
+    ui.dirBusy = false; save();
     if (S.step === 3) render(); else renderRail();
   }
 }
@@ -831,13 +797,13 @@ async function runQueue() {
   await Promise.all([worker(), worker()]);
   ui.writing = false; updateSummary(); renderRail();
 }
-function stopAll() { ui.stopReq = true; ui.ctls.forEach(c => c.abort()); if (ui.dirCtl) ui.dirCtl.abort(); }
+function stopAll() { ui.stopReq = true; ui.ctls.forEach(c => c.abort()); }
 async function writePart(id, req) {
   const part = partById(id); if (!part) return;
   const prev = part.data ? JSON.parse(JSON.stringify(part.data)) : null;
   const fail = msg => { part.status = prev ? 'done' : 'error'; part.err = msg; save(); refreshPart(id); updateSummary(); };
   if (S.writeCalls >= LIMITS.writeCalls) return fail('הגעתם למכסה של 12 קריאות כתיבה למדריך הזה.');
-  if (!aiUsable()) return fail(aiWhyNot());
+  if (!canWrite()) return fail(writeWhyNot());
   S.writeCalls++;
   part.status = 'writing'; part.err = ''; part.live = '';
   ui.rewriting.delete(id); ui.editing.delete(id);
@@ -846,13 +812,12 @@ async function writePart(id, req) {
   try {
     const i = id === 'frame' ? -1 : +id.slice(1);
     const prompt = id === 'frame' ? framePrompt(prev, req) : sectionPrompt(i, prev, req);
-    const data = await callModel('section', prompt, t => { part.live = t; updateLive(id); }, ctl.signal);
+    const data = await callModel('section', { prompt }, ctl.signal);     // stage 4: structured fields, streamed
     const v = id === 'frame' ? validFrame(data) : validSection(data, i);
     if (!v) throw { code: 'invalid_json' };
     part.data = v; part.status = 'done'; part.err = '';
   } catch (e) {
     S.writeCalls--;                                // בניסיון: קריאה שנכשלה לא נספרת
-    if (e && BLOCKING.has(e.code)) aiState = 'blocked';
     part.status = prev ? 'done' : (e && e.code === 'cancelled' ? 'idle' : 'error');
     part.err = e && e.code === 'cancelled' ? '' : errCopy(e);
   } finally {
@@ -892,7 +857,7 @@ function updateSummary() {
       h('span', null, 'נכתבו ', h('b', null, `${done} מתוך ${ps.length}`), ' חלקים'),
       h('span', null, flags ? [h('b', null, String(flags)), ' משפטים מחכים לאישור'] : (done === ps.length ? 'כל המשפטים אושרו' : ''))),
     writingNow ? h('button', { type: 'button', class: 'btn small', onclick: stopAll }, 'עצירה')
-      : idle && !ui.writing ? h('button', { type: 'button', class: 'btn small', disabled: !aiUsable(), onclick: runQueue }, 'להמשיך לכתוב') : null,
+      : idle && !ui.writing ? h('button', { type: 'button', class: 'btn small', disabled: !canWrite(), onclick: runQueue }, 'להמשיך לכתוב') : null,
     h('button', { type: 'button', class: 'btn small primary', disabled: !allDone(), onclick: () => go(5) }, 'לתצוגה ולהורדה')].filter(Boolean));
   const nextBtn = document.querySelector('.panel .nav .btn.primary');
   if (nextBtn) nextBtn.disabled = !allDone();
@@ -951,7 +916,7 @@ function partCard(id) {
   const editing = ui.editing.has(id), rewriting = ui.rewriting.has(id);
   const actions = part.status === 'done' && !editing ? h('div', { class: 'part-actions' },
     h('button', { type: 'button', class: 'btn small ghost', onclick: () => { ui.editing.add(id); ui.rewriting.delete(id); refreshPart(id); focusFirst('#card-' + id + ' .edit textarea, #card-' + id + ' .edit input'); } }, 'עריכה'),
-    h('button', { type: 'button', class: 'btn small', disabled: !aiUsable() || S.writeCalls >= LIMITS.writeCalls,
+    h('button', { type: 'button', class: 'btn small', disabled: !canWrite() || S.writeCalls >= LIMITS.writeCalls,
       onclick: () => { ui.rewriting.add(id); ui.editing.delete(id); refreshPart(id); focusFirst('#rw-' + id); } }, 'כתבו מחדש')) : null;
   const card = h('article', { class: 'part', id: 'card-' + id, 'aria-label': isFrame ? 'המסגרת' : `חלק ${i + 1}` },
     h('div', { class: 'part-head' }, h('span', { class: 'part-k' }, isFrame ? 'המסגרת' : `חלק ${i + 1}`), h('span', { class: 'part-t' }, dirTitle), chip, actions));
@@ -959,7 +924,7 @@ function partCard(id) {
   if (part.status === 'writing') body.append(h('p', { class: 'live thinking' }, 'Claude חושב…'));
   else if (part.status === 'idle') body.append(h('p', { class: 'muted' }, ui.writing ? 'בתור לכתיבה.' : 'עוד לא נכתב.'));
   else if (part.status === 'error' && !part.data) body.append(h('p', { class: 'err', role: 'alert' }, part.err || 'הכתיבה נכשלה.'),
-    h('div', null, h('button', { type: 'button', class: 'btn small', disabled: !aiUsable(), onclick: () => writePart(id) }, 'לנסות שוב')));
+    h('div', null, h('button', { type: 'button', class: 'btn small', disabled: !canWrite(), onclick: () => writePart(id) }, 'לנסות שוב')));
   else if (editing) body.append(isFrame ? frameEdit(id) : sectionEdit(id));
   else {
     body.append(isFrame ? frameView(id) : sectionView(id));
@@ -1050,7 +1015,7 @@ function rewriteBox(id) {
     h('input', { type: 'text', id: 'rw-' + id, maxlength: String(LIMITS.rewrite), placeholder: 'למשל: קצר יותר, עם דוגמה מהקליניקה',
       onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); writePart(id, e.target.value.trim()); } } }),
     h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'btn primary small', disabled: left <= 0 || !aiUsable(), onclick: () => writePart(id, (document.getElementById('rw-' + id).value || '').trim()) }, 'כתבו את החלק מחדש'),
+      h('button', { type: 'button', class: 'btn primary small', disabled: left <= 0 || !canWrite(), onclick: () => writePart(id, (document.getElementById('rw-' + id).value || '').trim()) }, 'כתבו את החלק מחדש'),
       h('button', { type: 'button', class: 'btn ghost small', onclick: () => { ui.rewriting.delete(id); refreshPart(id); } }, 'ביטול'),
       h('span', { class: 'hint' }, `נשארו ${left} קריאות כתיבה. משפטים חדשים לבדיקה יצטרכו אישור מחדש.`)));
 }
@@ -1155,3 +1120,11 @@ async function doPrint() {
 
 addEventListener('pagehide', flushSave);
 render();
+// the same session as the rest of the site (same address, same browser storage)
+supabase.auth.onAuthStateChange((_event, session) => {
+  if (signedIn === !!session) return;
+  signedIn = !!session;
+  if (S.step === 3) return render();
+  const note = document.querySelector('#main .extras'); if (note) note.replaceWith(extras('narrow-only'));
+  renderRail();
+});

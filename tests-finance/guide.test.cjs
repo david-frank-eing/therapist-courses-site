@@ -28,8 +28,9 @@ test('the security policy: no script inside the page, nothing from other sites, 
   assert.match(js, /f\.load\(x, 'אבגד abc 123'\)/, 'the Hebrew font files are really loaded before printing');
 });
 
-test('nothing is sent anywhere in this stage, and the page never writes text as HTML', () => {
-  assert.ok(!/\bfetch\(|XMLHttpRequest|sendBeacon|window\.claude/.test(js));
+test("the page talks only to the site's server, and never writes text as HTML", () => {
+  assert.strictEqual(js.match(/\bfetch\(/g).length, 1, 'one door: callModel');
+  assert.ok(!/XMLHttpRequest|sendBeacon|window\.claude/.test(js));
   assert.ok(!/innerHTML|insertAdjacentHTML|document\.write/.test(js));
 });
 
