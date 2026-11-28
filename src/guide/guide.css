@@ -293,7 +293,8 @@ button.ok:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .guide .lbl{font-family:"Rubik","Arial Hebrew",Arial,sans-serif;font-weight:700;font-size:calc(10.5pt*var(--fs,1));margin-bottom:1mm}
 .guide .box ol{margin-top:1.5mm;padding-right:5mm}
 .guide .box li{margin-bottom:1mm}
-.guide .week .row{display:flex;gap:4mm;align-items:baseline;padding:2.6mm 0;border-bottom:.3mm solid var(--line)}
+.guide .week .row{display:flex;flex-wrap:nowrap;gap:4mm;align-items:baseline;padding:2.6mm 0;border-bottom:.3mm solid var(--line)}
+.guide .week .row>span:last-child{flex:1 1 0;min-width:0}
 .guide .week .d{flex:none;min-width:22mm;text-align:center;background:var(--tint);border-radius:99px;padding:.6mm 3mm;font-weight:700;font-size:calc(10pt*var(--fs,1))}
 .guide .cta{background:var(--ink);color:var(--bg);border-radius:4mm;padding:7mm 8mm}
 .guide a{color:inherit;text-decoration:none}
