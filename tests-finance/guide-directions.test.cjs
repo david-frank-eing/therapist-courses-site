@@ -154,6 +154,17 @@ test('same title twice, or fewer than 4 headings, is not accepted', async () => 
   assert.strictEqual(validate({ ...GOOD, directions: [dir(1), dir(2), { ...dir(3), sections: 'abcdefgh'.split('') }] }).directions[2].sections.length, 6);
 });
 
+test('a title that was already offered earns another try, and is accepted only on the last one', async () => {
+  const body = { run_id: RUN, answers: ANSWERS, previous: ['כיוון  1! [לבדיקה]'] };
+  const fresh = { ...GOOD, directions: [dir(4), dir(5), dir(6)] };
+  const w = world({ model: n => (n === 1 ? GOOD : fresh) });
+  const r = await call(w, { body });
+  assert.deepStrictEqual([r.status, w.claude.length, r.directions[0].title], [200, 2, 'כיוון 4']);
+  assert.match(w.claude[0].messages[0].content, /אסור לחזור על אף אחת מהכותרות/);
+  const stubborn = world();
+  assert.deepStrictEqual([(await call(stubborn, { body })).status, stubborn.claude.length], [200, 2]);
+});
+
 test('overload is retried once; a bad key, a refusal and a missing key give a clear answer', async () => {
   const busy = world({ status: [529, 200] });
   assert.strictEqual((await call(busy)).status, 200);

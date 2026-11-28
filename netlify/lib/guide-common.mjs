@@ -147,7 +147,7 @@ export async function askClaude({ env, userId, runId, step, model, system, promp
     if (data.stop_reason === 'refusal') throw fail('refused');
     const block = (data.content || []).find((b) => b.type === 'text');
     let out = null;
-    try { out = block && data.stop_reason !== 'max_tokens' ? validate(JSON.parse(block.text)) : null; } catch { out = null; }
+    try { out = block && data.stop_reason !== 'max_tokens' ? validate(JSON.parse(block.text), attempt === 1) : null; } catch { out = null; }
     if (out) return out;
     last = 'bad_output';
   }
