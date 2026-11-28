@@ -2,10 +2,6 @@
   command = "npm run build"
   publish = "dist"
 
-# The gift-guide functions import a library (@netlify/blobs): pack it inside the function itself
-[functions."guide-*"]
-  node_bundler = "esbuild"
-
 # Scheduled function: refresh Google Calendar + Gmail at 07:00 Israel time (04:00 UTC)
 [functions."google-scheduled-refresh"]
   schedule = "0 4 * * *"
