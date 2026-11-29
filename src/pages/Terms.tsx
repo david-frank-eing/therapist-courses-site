@@ -1,14 +1,12 @@
 import { LegalLayout, LegalList, LegalSection, LEGAL_EMAIL } from "@/components/LegalLayout";
 
 // "/terms": terms of use. DRAFT (21/11/2026): must be read and completed by a lawyer before the public launch.
-// Items in [square brackets] are for the lawyer or the owner.
+// Published on 29/11/2026 as a marked draft. Still missing: the operator's name and the place of jurisdiction.
 
 const Terms = () => (
   <LegalLayout title="תנאי שימוש">
     <p className="text-foreground">
-      ברוכים הבאים ל"הכול בידיים". השימוש באתר ובעוזר העסקי כפוף לתנאים האלה. בשימוש באתר, בהרשמה או בשיחה עם העוזר אתם מאשרים שקראתם אותם והסכמתם להם.
-      מפעיל האתר: [שם המפעיל / שם העסק ומספר עוסק].
-    </p>
+      ברוכים הבאים ל"הכול בידיים". השימוש באתר ובעוזר העסקי כפוף לתנאים האלה. בשימוש באתר, בהרשמה או בשיחה עם העוזר אתם מאשרים שקראתם אותם והסכמתם להם.    </p>
 
     <LegalSection title="מה השירות">
       <p className="text-foreground">
@@ -45,7 +43,7 @@ const Terms = () => (
 
     <LegalSection title="הגבלת אחריות">
       <p className="text-foreground">
-        האתר והעוזר ניתנים "כפי שהם". עד למידה המותרת בדין, מפעיל האתר אינו אחראי לנזק שנגרם משימוש באתר או מהסתמכות על תוכן שהעוזר יצר, או מהפסקת שירות. [עורך הדין: לנסח ולהתאים.]
+        האתר והעוזר ניתנים "כפי שהם". עד למידה המותרת בדין, מפעיל האתר אינו אחראי לנזק שנגרם משימוש באתר או מהסתמכות על תוכן שהעוזר יצר, או מהפסקת שירות.
       </p>
     </LegalSection>
 
@@ -55,7 +53,7 @@ const Terms = () => (
 
     <LegalSection title="דין חל ויצירת קשר">
       <p className="text-foreground">
-        על התנאים חל הדין הישראלי, ולבתי המשפט ב[עיר: להשלים] סמכות שיפוט ייחודית. שאלות ופניות: <a className="text-brand-orange underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a>.
+        על התנאים חל הדין הישראלי. שאלות ופניות: <a className="text-brand-orange underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a>.
         אנחנו רשאים לעדכן את התנאים, ותאריך העדכון האחרון מופיע בראש המסמך.
       </p>
     </LegalSection>

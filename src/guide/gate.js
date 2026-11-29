@@ -46,8 +46,22 @@ export function consentCard(h, onDone) {
 
 const form = { mode: 'register', name: '', email: '', phone: '', field: '', consent: false, busy: false, err: '', code: '' };
 
+// Off until the site has its own mail server and the code is in the mail templates ({{ .Token }}): without them a new
+// person never gets the code. While off, signing up and in is with a password, on the site's own sign-in page.
+export const EMAIL_CODE = false;
+
+function passwordPanel(h) {
+  return h('section', { class: 'panel gate', 'data-area': 'K59', 'data-testid': 'gate-password' },
+    h('h2', { tabindex: '-1' }, 'נרשמים ומתחילים'),
+    h('p', { class: 'lede' }, 'המחולל חינמי לנרשמים. נרשמים עם מייל וסיסמה וחוזרים לכאן. לפני ההצעה הראשונה תתבקשו לאשר קבלת עדכונים.'),
+    h('p', { class: 'note' }, AI_NOTE, ' ', h('a', { href: '/privacy', target: '_blank', rel: 'noopener noreferrer' }, 'מדיניות הפרטיות')),
+    h('a', { class: 'btn primary', href: '/auth?mode=signup&redirect=/guide' }, 'להרשמה'),
+    h('div', { class: 'gatealt' }, h('a', { href: '/auth?redirect=/guide' }, 'כבר נרשמתם? כניסה')));
+}
+
 // redraw() is called after every change of the form's screen
 export function gatePanel(h, redraw) {
+  if (!EMAIL_CODE) return passwordPanel(h);
   const pending = read();
   return pending ? codePanel(h, redraw, pending) : formPanel(h, redraw);
 }

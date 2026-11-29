@@ -46,6 +46,17 @@ test('the opt-in records where the box was ticked, from a closed list', async ()
   assert.ok(seen.every(s => s.p_consent_version === 'v1-2026-11'));
 });
 
+test('until the mail server exists, registration is with a password, and the legal pages show no notes', () => {
+  assert.match(gate, /export const EMAIL_CODE = false;/);
+  assert.match(gate, /if \(!EMAIL_CODE\) return passwordPanel\(h\);/);
+  assert.match(gate, /href: '\/auth\?mode=signup&redirect=\/guide'/);
+  for (const p of ['Privacy', 'Terms', 'Accessibility']) {
+    const shown = read(`src/pages/${p}.tsx`).replace(/\{\/\*[\s\S]*?\*\/\}|^\s*\/\/.*$/gm, '');
+    assert.ok(!/\[[^\]]*(להשלים|עורך הדין|שם המפעיל)/.test(shown), p);
+  }
+  assert.match(read('src/components/LegalLayout.tsx'), /טיוטה, בבדיקה/);
+});
+
 test('the page: registration first, a draft belongs to one account, no consent shows the box', () => {
   assert.match(page, /if \(signedIn !== true\) \{\s+main\.replaceChildren\(signedIn === null/);
   assert.match(page, /if \(userId && S\.owner && S\.owner !== userId\) \{ stopAll\(\); clearDraft\(\); S = exampleState\(false\); \}/);

@@ -213,6 +213,7 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
 .shell.gated .rail{display:none}
 .gateform{display:flex;flex-direction:column;gap:14px;align-items:stretch}
 .gateform .btn{align-self:flex-start}
+.gate a.btn{align-self:flex-start;display:inline-flex;align-items:center;text-decoration:none}
 .gateform .note a,.consent a{color:inherit;text-decoration:underline}
 .consent{display:flex;flex-direction:column;gap:2px}
 .consent .check{align-items:flex-start;align-self:stretch;line-height:1.55;font-size:14.5px}

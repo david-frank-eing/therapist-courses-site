@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 // and links to the other legal pages at the bottom.
 
 export const LEGAL_EMAIL = "hakolbayadaim@gmail.com";
-export const LEGAL_UPDATED = "21 בנובמבר 2026";
+export const LEGAL_UPDATED = "29 בנובמבר 2026";
 
 export const LegalSection = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="space-y-3">
@@ -34,6 +34,8 @@ export const LegalLayout = ({ title, children }: { title: string; children: Reac
       <div className="space-y-2">
         <h1 className="text-3xl md:text-4xl font-extrabold text-foreground">{title}</h1>
         <p className="text-sm text-muted-foreground">עודכן לאחרונה: {LEGAL_UPDATED}</p>
+        {/* remove when the lawyer approved the three documents */}
+        <p className="rounded-md border border-brand-orange bg-card p-3 text-sm font-semibold text-foreground">טיוטה, בבדיקה. המסמך עדיין לא עבר בדיקה משפטית והוא עשוי להשתנות.</p>
       </div>
       {children}
       <nav aria-label="מסמכים משפטיים" className="border-t border-border pt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
