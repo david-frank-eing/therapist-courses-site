@@ -431,7 +431,7 @@ test('the counters: closed table, admin-only funnel numbers, only the two public
 
   const { validateView, handler } = require(path.join(root, 'netlify/functions/page-view.js'));
   assert.deepStrictEqual(validateView({ page: 'welcome', src: 'WhatsApp<x>' }), { page: 'welcome', src: 'whatsappx' });
-  assert.strictEqual(validateView({ page: 'admin' }), null, 'only the two public pages');
+  assert.strictEqual(validateView({ page: 'admin' }), null, 'only the listed public pages');
   assert.strictEqual(validateView({ page: 'welcome', src: 'x'.repeat(80) }).src.length, 20);
   assert.strictEqual((await handler({ httpMethod: 'GET' })).statusCode, 405);
   assert.strictEqual((await handler({ httpMethod: 'POST', body: 'x'.repeat(500) })).statusCode, 413);

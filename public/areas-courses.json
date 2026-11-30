@@ -52,6 +52,10 @@
     { "code": "K58", "name": "ניהול: גוגל ותצוגת קישור",    "sel": "[data-area=\"K58\"]", "where": "src/components/admin/SeoManager.tsx" },
     { "code": "K59", "name": "מחולל המדריכים: הרשמה וקוד למייל", "sel": "[data-area=\"K59\"]", "where": "src/guide/gate.js" },
     { "code": "K60", "name": "מחולל המדריכים: תפריט השלבים",     "sel": "[data-area=\"K60\"]", "where": "src/guide/main.js" },
-    { "code": "K61", "name": "מחולל המדריכים: המסך של השלב",     "sel": "[data-area=\"K61\"]", "where": "src/guide/main.js" }
+    { "code": "K61", "name": "מחולל המדריכים: המסך של השלב",     "sel": "[data-area=\"K61\"]", "where": "src/guide/main.js" },
+    { "code": "K62", "name": "דף /join: פתיחה והסבר", "sel": "[data-area=\"K62\"]", "where": "src/pages/Join.tsx" },
+    { "code": "K63", "name": "דף /join: טופס השארת פרטים", "sel": "[data-area=\"K63\"]", "where": "src/pages/Join.tsx" },
+    { "code": "K64", "name": "דף /start: פתיחה והטופס", "sel": "[data-area=\"K64\"]", "where": "src/pages/Start.tsx" },
+    { "code": "K65", "name": "דף /start: טופס השארת פרטים", "sel": "[data-area=\"K65\"]", "where": "src/pages/Start.tsx" }
   ]
 }

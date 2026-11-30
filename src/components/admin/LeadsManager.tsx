@@ -103,7 +103,7 @@ export const LeadsManager = ({ onNewCount }: { onNewCount?: (n: number) => void 
   return (
     <div data-area="K46">
       <p className="text-muted-foreground mb-4">
-        אנשים שהשאירו פרטים בדף /welcome. כולם סימנו שהם מאשרים שניצור איתם קשר (תאריך האישור מופיע בכל שורה).
+        אנשים שהשאירו פרטים בדפים /welcome, /join ו-/start (או בחלון הסדנה). כולם סימנו שהם מאשרים שניצור איתם קשר (תאריך האישור מופיע בכל שורה).
         {rows.length >= LIMIT && ` מוצגות ${LIMIT} הפניות האחרונות.`}
       </p>
       <div className="flex flex-wrap gap-2 mb-4">

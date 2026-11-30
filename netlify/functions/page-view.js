@@ -1,10 +1,10 @@
 // page-view.js
-// Counts a visit to /welcome or /assistant (21/11/2026). No cookies, no address, no personal data:
+// Counts a visit to /welcome, /assistant (21/11/2026), /join or /start (01/12/2026). No cookies, no address, no personal data:
 // the table `page_views` gets (time, page, the ?src= tag from the link) and nothing else. The table is closed to the
 // public, so this function (service key) is the only way in. It never fails loudly: the page must not care.
 
 const MAX_BODY = 300;
-const PAGES = ['welcome', 'assistant'];
+const PAGES = ['welcome', 'assistant', 'join', 'start'];
 const MAX_PER_MINUTE = 300;   // a flood is dropped silently
 
 const json = (statusCode, obj) => ({ statusCode, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body: JSON.stringify(obj) });
