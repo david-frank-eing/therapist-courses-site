@@ -49,8 +49,8 @@ export const LandingForm = ({ page, title, button, area }: Props) => {
     <div className="lp-box" id={FORM_ID} data-area={area}>
       {done ? (
         <div className="lp-done" role="status">
-          <h2>תודה, קיבלתי</h2>
-          <p>אחזור אליכם בקרוב בטלפון או במייל.</p>
+          <h2>קיבלנו את הפנייה</h2>
+          <p>נחזור אליכם עם הפרטים בהמשך.</p>
         </div>
       ) : (
         <form onSubmit={submit} noValidate>
