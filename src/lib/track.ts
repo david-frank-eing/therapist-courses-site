@@ -1,14 +1,14 @@
-// Counts a visit to a public page (no cookies, no personal data). Once per browser session per page, and it never
-// throws: a failed count must not affect the visitor. The numbers appear in Admin -> "העוזר" -> "סטטיסטיקה".
+// Counts a visit to a public page (no cookies, no personal data). Once per browser session per page and ?src= tag, and it never
+// throws: a failed count must not affect the visitor. The numbers appear in Admin -> "העוזר" -> "סטטיסטיקה" and Admin -> "מה עבד".
 
 export type TrackedPage = "welcome" | "assistant" | "join" | "start";
 
 export const trackPage = (page: TrackedPage) => {
   try {
-    const key = `viewed-${page}`;
+    const src = new URLSearchParams(window.location.search).get("src") ?? "";
+    const key = `viewed-${page}-${src}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
-    const src = new URLSearchParams(window.location.search).get("src") ?? "";
     void fetch("/.netlify/functions/page-view", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

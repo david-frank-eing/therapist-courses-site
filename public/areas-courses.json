@@ -56,6 +56,8 @@
     { "code": "K62", "name": "דף /join: פתיחה והסבר", "sel": "[data-area=\"K62\"]", "where": "src/pages/Join.tsx" },
     { "code": "K63", "name": "דף /join: טופס השארת פרטים", "sel": "[data-area=\"K63\"]", "where": "src/pages/Join.tsx" },
     { "code": "K64", "name": "דף /start: פתיחה והטופס", "sel": "[data-area=\"K64\"]", "where": "src/pages/Start.tsx" },
-    { "code": "K65", "name": "דף /start: טופס השארת פרטים", "sel": "[data-area=\"K65\"]", "where": "src/pages/Start.tsx" }
+    { "code": "K65", "name": "דף /start: טופס השארת פרטים", "sel": "[data-area=\"K65\"]", "where": "src/pages/Start.tsx" },
+    { "code": "K66", "name": "ניהול, מה עבד: טבלאות התוצאות", "sel": "[data-area=\"K66\"]", "where": "src/components/admin/AdResults.tsx" },
+    { "code": "K67", "name": "ניהול, מה עבד: יוצר הקישורים", "sel": "[data-area=\"K67\"]", "where": "src/components/admin/AdResults.tsx" }
   ]
 }

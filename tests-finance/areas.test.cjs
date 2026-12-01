@@ -48,7 +48,8 @@ test('courses: every data-area code in the registry is on a component, and the o
     'src/components/assistant/MyConversations.tsx', 'src/components/admin/AssistantManager.tsx',
     'src/components/WorkshopSection.tsx', 'src/components/WorkshopPopup.tsx', 'src/components/admin/WorkshopManager.tsx',
     'src/components/admin/SeoManager.tsx', 'src/guide/gate.js', 'src/guide/main.js',
-    'src/pages/Join.tsx', 'src/pages/Start.tsx'].map(read).join('\n');
+    'src/pages/Join.tsx', 'src/pages/Start.tsx',
+    'src/components/admin/AdResults.tsx'].map(read).join('\n');
   // in a component: data-area="K1"; in the plain page /guide: 'data-area': 'K1' or setAttribute('data-area', 'K1')
   const marked = new Set([...files.matchAll(/(?:data-area| area)(?:="|': '|', ')(K\d+)/g)].map(m => m[1]));
   const wanted = new Set(courses.areas.filter(a => /data-area/.test(a.sel || '')).map(a => a.code));

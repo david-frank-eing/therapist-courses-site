@@ -17,6 +17,7 @@ import { ListingsManager } from "@/components/admin/ListingsManager";
 import { SiteSettingsManager } from "@/components/admin/SiteSettingsManager";
 import { LeadsManager } from "@/components/admin/LeadsManager";
 import { AssistantManager } from "@/components/admin/AssistantManager";
+import { AdResults } from "@/components/admin/AdResults";
 import { WorkshopManager } from "@/components/admin/WorkshopManager";
 import { SeoManager } from "@/components/admin/SeoManager";
 import { Loader2, Plus, Pencil, Trash2, ShieldAlert } from "lucide-react";
@@ -126,12 +127,13 @@ const Admin = () => {
         <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-6">אזור ניהול</h1>
 
         <Tabs defaultValue="courses" className="w-full" dir="rtl">
-          <TabsList className="mb-6" data-area="K2">
+          <TabsList className="mb-6 h-auto max-w-full flex-wrap justify-start" data-area="K2">
             <TabsTrigger value="courses">קורסים</TabsTrigger>
             <TabsTrigger value="listings">מודעות</TabsTrigger>
             <TabsTrigger value="users">משתמשים</TabsTrigger>
             <TabsTrigger value="tiers">דרגות</TabsTrigger>
             <TabsTrigger value="leads">{newLeads > 0 ? `פניות (${newLeads})` : "פניות"}</TabsTrigger>
+            <TabsTrigger value="ads">מה עבד</TabsTrigger>
             <TabsTrigger value="workshop">סדנה</TabsTrigger>
             <TabsTrigger value="seo">גוגל ותצוגת קישור</TabsTrigger>
             <TabsTrigger value="assistant">העוזר</TabsTrigger>
@@ -234,6 +236,10 @@ const Admin = () => {
 
           <TabsContent value="seo">
             <SeoManager />
+          </TabsContent>
+
+          <TabsContent value="ads">
+            <AdResults />
           </TabsContent>
 
           <TabsContent value="assistant">

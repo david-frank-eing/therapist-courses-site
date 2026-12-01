@@ -50,3 +50,13 @@ test('fonts and the illustration are served by this site (the security policy bl
   for (const m of css.matchAll(/url\('(\/[^']+)'\)/g)) assert.ok(fs.existsSync(path.join(root, 'public', m[1])), m[1]);
   assert.ok(fs.existsSync(path.join(root, 'public/landing/hands.webp')));
 });
+
+test('"what worked": the numbers function is for admins only and changes nothing', () => {
+  const sql = read('supabase/migrations/20261201010000_ad_stats.sql');
+  assert.match(sql, /auth\.uid\(\) IS NULL OR NOT public\.has_role\(auth\.uid\(\), 'admin'\)/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.admin_ad_stats\(INTEGER\) FROM PUBLIC, anon;/);
+  assert.ok(!/\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE)\b/.test(sql.replace(/--.*$/gm, '')));
+  assert.ok(!/[\u0590-\u05FF]/.test(sql));
+  // it gives back counts only
+  assert.match(sql, /RETURNS TABLE \(ad_page TEXT, ad_tag TEXT, visit_count BIGINT, lead_count BIGINT\)/);
+});
