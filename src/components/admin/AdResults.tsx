@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Copy, Loader2, Star } from "lucide-react";
+import { Copy, Loader2, RotateCcw, Star } from "lucide-react";
 
 // "מה עבד" (K66, K67): which page and which ad brought details. Visits come from page_views, leads from `leads`,
 // both added up by the database function admin_ad_stats (admins only, no personal data leaves it). The ad name is
@@ -116,7 +117,7 @@ const LinkBuilder = () => {
         ))}
       </div>
       <Input
-        className="max-w-xs mb-3" dir="ltr" aria-label="שם הפרסום" placeholder="fb1" maxLength={20} value={tag}
+        className="max-w-xs mb-3" dir="ltr" aria-label="שם הפרסום" placeholder="למשל: fb1" maxLength={20} value={tag}
         onChange={(e) => setTag(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ""))}
       />
       <div className="flex flex-wrap items-center gap-2">
@@ -131,6 +132,24 @@ export const AdResults = () => {
   const [days, setDays] = useState<number | null>(30);
   const [rows, setRows] = useState<StatRow[] | null>(null);
   const [error, setError] = useState("");
+  const { toast } = useToast();
+  const confirm = useConfirm();
+  // the moment a reset left behind. undefined = the reset SQL was not run yet, so the button is not offered
+  const [from, setFrom] = useState<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    (supabase as any).rpc("admin_ad_stats_from").then(({ data, error }: any) => setFrom(error ? undefined : data ?? null));
+  }, []);
+
+  const [version, setVersion] = useState(0); // a saved reset reloads the numbers
+
+  const reset = async (on: boolean) => {
+    if (on && !(await confirm({ title: "להתחיל לספור מעכשיו?", text: "המסך יתחיל מאפס. שום דבר לא נמחק, והפניות נשארות ברשימה. אפשר לבטל את האיפוס." }))) return;
+    const { data, error } = await (supabase as any).rpc("admin_ad_stats_reset", { p_on: on });
+    if (error) return toast({ title: "האיפוס לא נשמר", description: error.message, variant: "destructive" });
+    setFrom(data ?? null);
+    setVersion((v) => v + 1);
+  };
 
   useEffect(() => {
     let live = true;
@@ -142,7 +161,7 @@ export const AdResults = () => {
       setRows(data ?? []);
     });
     return () => { live = false; };
-  }, [days]);
+  }, [days, version]);
 
   const byAd: Result[] = (rows ?? []).map((r) => ({
     key: `${r.ad_page}|${r.ad_tag}`, page: r.ad_page, tag: r.ad_tag, visits: Number(r.visit_count), leads: Number(r.lead_count),
@@ -172,6 +191,18 @@ export const AdResults = () => {
           </button>
         ))}
       </div>
+
+      {from !== undefined && (
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => reset(true)}><RotateCcw size={14} />איפוס: לספור מעכשיו</Button>
+          {from && (
+            <>
+              <span className="text-sm text-foreground">נספר רק מה שהגיע מאז <b>{new Date(from).toLocaleString("he-IL", { dateStyle: "medium", timeStyle: "short" })}</b></span>
+              <button type="button" className="text-sm underline text-muted-foreground" onClick={() => reset(false)}>לבטל את האיפוס</button>
+            </>
+          )}
+        </div>
+      )}
 
       {rows === null ? (
         <div className="py-10 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>

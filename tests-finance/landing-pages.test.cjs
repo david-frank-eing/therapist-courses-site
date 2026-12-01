@@ -60,3 +60,13 @@ test('"what worked": the numbers function is for admins only and changes nothing
   // it gives back counts only
   assert.match(sql, /RETURNS TABLE \(ad_page TEXT, ad_tag TEXT, visit_count BIGINT, lead_count BIGINT\)/);
 });
+
+test('the reset of "what worked" deletes nothing, can be cancelled, and is for admins only', () => {
+  const sql = read('supabase/migrations/20261201020000_ad_stats_reset.sql').replace(/--.*$/gm, '');
+  assert.ok(!/(DELETE|DROP|TRUNCATE)/.test(sql));
+  assert.ok(!/(INSERT INTO|UPDATE|ALTER TABLE) public\.(leads|page_views)/.test(sql));
+  assert.strictEqual((sql.match(/NOT public\.has_role\(auth\.uid\(\), 'admin'\)/g) || []).length, 3);
+  assert.strictEqual((sql.match(/FROM PUBLIC, anon;/g) || []).length, 3);
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+  assert.ok(!/[֐-׿]/.test(sql));
+});
