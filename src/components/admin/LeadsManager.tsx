@@ -36,6 +36,19 @@ type View = "all" | LeadStatus;
 
 const LIMIT = 500;
 const fmt = (iso: string) => new Date(iso).toLocaleString("he-IL", { dateStyle: "medium", timeStyle: "short" });
+// Where a lead came from. `source` is written by the forms: "join" / "start" (+ "-tag" from ?src=), "workshop",
+// and the /welcome form sends only the ?src= tag (empty without one).
+const CHANNEL_LABEL: Record<string, string> = {
+  facebook: "פייסבוק", fb: "פייסבוק", instagram: "אינסטגרם", ig: "אינסטגרם", whatsapp: "וואטסאפ", wa: "וואטסאפ",
+};
+export const leadOrigin = (source: string) => {
+  const s = source ?? "";
+  if (s === "workshop") return { page: "חלון הסדנה", channel: "" };
+  const m = s.match(/^(join|start)(?:-(.*))?$/);
+  const page = !m ? "דף הנחיתה (/welcome)" : m[1] === "join" ? "לצאת מהצל (/join)" : "ישר ולעניין (/start)";
+  const tag = m ? m[2] ?? "" : s;
+  return { page, channel: CHANNEL_LABEL[tag] ?? tag };
+};
 // 0501234567 -> 972501234567 for the WhatsApp link
 const waNumber = (phone: string) => "972" + phone.replace(/^0/, "");
 
@@ -132,8 +145,12 @@ export const LeadsManager = ({ onNewCount }: { onNewCount?: (n: number) => void 
                     <span className="font-bold text-foreground">{r.name}</span>
                     <span className={`rounded-full px-2.5 py-0.5 text-xs ${STATUS_STYLE[r.status]}`}>{STATUS_LABEL[r.status]}</span>
                   </div>
+                  <div className="mt-2 inline-block rounded-lg bg-secondary px-3 py-1.5 text-sm text-foreground">
+                    הגיע מ: <b>{leadOrigin(r.source).page}</b>
+                    {leadOrigin(r.source).channel && <> · דרך <b>{leadOrigin(r.source).channel}</b></>}
+                  </div>
                   <div className="text-xs text-muted-foreground mt-1">
-                    {fmt(r.created_at)} · אישור יצירת קשר: {fmt(r.consent_at)}{r.source ? ` · מקור: ${r.source}` : ""}
+                    {fmt(r.created_at)} · אישור יצירת קשר: {fmt(r.consent_at)}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2" dir="ltr">
