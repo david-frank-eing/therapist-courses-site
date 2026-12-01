@@ -29,7 +29,7 @@ const Join = () => {
               {HELP.map(([t, d]) => <li key={t}><b>{t}</b>{d}</li>)}
             </ul>
           </div>
-          <LandingForm page="join" title="השאירו פרטים ואחזור אליכם" button="שליחה" area="K63" />
+          <LandingForm page="join" title="השאירו פרטים ונחזור אליכם" button="שליחה" area="K63" />
         </div>
       </main>
       <LandingFooter />
