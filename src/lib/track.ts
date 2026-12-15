@@ -1,7 +1,7 @@
 // Counts a visit to a public page (no cookies, no personal data). Once per browser session per page and ?src= tag, and it never
 // throws: a failed count must not affect the visitor. The numbers appear in Admin -> "העוזר" -> "סטטיסטיקה" and Admin -> "מה עבד".
 
-export type TrackedPage = "welcome" | "assistant" | "join" | "start";
+export type TrackedPage = "welcome" | "assistant" | "join" | "start" | "ws";
 
 export const trackPage = (page: TrackedPage) => {
   try {

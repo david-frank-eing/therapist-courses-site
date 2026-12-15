@@ -5,7 +5,7 @@ import "./landing.css";
 
 // Shared pieces of the two lead pages. No site menu, no products and no popup: the page only collects details.
 
-export const useLandingPage = (page: "join" | "start", title: string) => {
+export const useLandingPage = (page: "join" | "start" | "ws", title: string) => {
   useEffect(() => {
     trackPage(page);
     const before = document.title;

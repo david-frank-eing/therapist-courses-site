@@ -4,7 +4,7 @@
 // public, so this function (service key) is the only way in. It never fails loudly: the page must not care.
 
 const MAX_BODY = 300;
-const PAGES = ['welcome', 'assistant', 'join', 'start'];
+const PAGES = ['welcome', 'assistant', 'join', 'start', 'ws'];
 const MAX_PER_MINUTE = 300;   // a flood is dropped silently
 
 const json = (statusCode, obj) => ({ statusCode, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body: JSON.stringify(obj) });

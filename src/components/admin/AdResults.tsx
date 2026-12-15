@@ -17,6 +17,7 @@ interface Result { key: string; page: string; tag?: string; visits: number; lead
 const PAGE_LABEL: Record<string, string> = {
   join: "לצאת מהצל (/join)",
   start: "ישר ולעניין (/start)",
+  ws: "דף הסדנה (/workshop)",
   welcome: "דף הנחיתה (/welcome)",
 };
 // under this many visits a percentage is mostly luck, so it is not crowned

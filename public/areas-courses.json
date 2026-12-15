@@ -58,6 +58,10 @@
     { "code": "K64", "name": "דף /start: פתיחה והטופס", "sel": "[data-area=\"K64\"]", "where": "src/pages/Start.tsx" },
     { "code": "K65", "name": "דף /start: טופס השארת פרטים", "sel": "[data-area=\"K65\"]", "where": "src/pages/Start.tsx" },
     { "code": "K66", "name": "ניהול, מה עבד: טבלאות התוצאות", "sel": "[data-area=\"K66\"]", "where": "src/components/admin/AdResults.tsx" },
-    { "code": "K67", "name": "ניהול, מה עבד: יוצר הקישורים", "sel": "[data-area=\"K67\"]", "where": "src/components/admin/AdResults.tsx" }
+    { "code": "K67", "name": "ניהול, מה עבד: יוצר הקישורים", "sel": "[data-area=\"K67\"]", "where": "src/components/admin/AdResults.tsx" },
+    { "code": "K68", "name": "דף /workshop: פתיחה ופרטי הסדנה", "sel": "[data-area=\"K68\"]", "where": "src/pages/Workshop.tsx" },
+    { "code": "K69", "name": "דף /workshop: המצב שלנו", "sel": "[data-area=\"K69\"]", "where": "src/pages/Workshop.tsx" },
+    { "code": "K70", "name": "דף /workshop: מי אני", "sel": "[data-area=\"K70\"]", "where": "src/pages/Workshop.tsx" },
+    { "code": "K71", "name": "דף /workshop: הרשמה", "sel": "[data-area=\"K71\"]", "where": "src/pages/Workshop.tsx" }
   ]
 }

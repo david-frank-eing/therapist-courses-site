@@ -21,6 +21,7 @@ import Home from "./pages/Home";
 import Welcome from "./pages/Welcome";
 import Join from "./pages/Join";
 import Start from "./pages/Start";
+import Workshop from "./pages/Workshop";
 import BusinessAssistant from "./pages/BusinessAssistant";
 import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
@@ -47,6 +48,7 @@ function AppRoutes() {
     location.pathname === "/welcome" ||
     location.pathname === "/join" ||
     location.pathname === "/start" ||
+    location.pathname === "/workshop" ||
     location.pathname === "/assistant" ||
     location.pathname === "/privacy" ||
     location.pathname === "/terms" ||
@@ -78,6 +80,7 @@ function AppRoutes() {
       <Route path="/welcome" element={<Welcome />} />
       <Route path="/join" element={<Join />} />
       <Route path="/start" element={<Start />} />
+      <Route path="/workshop" element={<Workshop />} />
       <Route path="/assistant" element={<BusinessAssistant />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
