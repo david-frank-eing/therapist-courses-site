@@ -70,7 +70,7 @@ const FAQ: [string, ReactNode][] = [
   ["מתי מקבלים את החומרים?", "מיד אחרי הסדנה."],
 ];
 
-const Register = ({ url, className = "", label = "אני רוצה להירשם" }: { url: string; className?: string; label?: string }) => (
+const Register = ({ url, className = "", label = "תכניס אותי לסדנה" }: { url: string; className?: string; label?: string }) => (
   <a className={`ws-cta ${className}`} href={url} target="_blank" rel="noopener noreferrer">{label}</a>
 );
 
@@ -89,7 +89,7 @@ const Countdown = ({ left }: { left: number }) => {
 const Act = ({ url, early }: { url: string; early: boolean }) => (
   <div className="ws-act">
     <Register url={url} />
-    <small>{early ? `${P_EARLY} עד יום שני, 21.12 בשעה 23:59 (אחר כך ${P_FULL})` : `מחיר ההרשמה: ${P_FULL}`}</small>
+    <small>{early ? `${P_EARLY} עד יום שני (אחר כך ${P_FULL})` : `מחיר ההרשמה: ${P_FULL}`}</small>
   </div>
 );
 
@@ -117,7 +117,7 @@ const Workshop = () => {
               <div className="ws-pricebox">
                 <p className="ws-pb-top">מחיר הרשמה מוקדמת לזמן מוגבל</p>
                 <p className="ws-pb-price"><strong>{P_EARLY}</strong><em>בלבד</em><s aria-label={`מחיר רגיל ${P_FULL}`}>{P_FULL}</s></p>
-                <p className="ws-pb-until">עד יום שני, 21.12 בשעה 23:59 · חיסכון של כ־30%</p>
+                <p className="ws-pb-until">עד יום שני · חיסכון של כ־30%</p>
                 <p className="ws-pb-ends">המחיר עולה בעוד:</p>
                 <Countdown left={left} />
               </div>
@@ -127,7 +127,7 @@ const Workshop = () => {
                 <p className="ws-pb-price"><strong>{P_FULL}</strong></p>
               </div>
             )}
-            <Register url={url} label="אני רוצה להבטיח את מקומי בסדנה" />
+            <Register url={url} />
             <p className="ws-secure">הרשמה מיידית ותשלום מאובטח</p>
           </div>
           <Illustration />
@@ -136,7 +136,7 @@ const Workshop = () => {
           <li><CalendarDays size={22} /><span><b>יום שלישי, 29.12</b>סדנה פרונטלית</span></li>
           <li><Clock size={22} /><span><b>17:00 עד 21:30</b>4.5 שעות</span></li>
           <li><MapPin size={22} /><span><b>אל סירקולו, גבעת שמואל</b>אורנים 1, יש חניה באזור</span></li>
-          <li className="ws-price"><Tag size={22} />{early ? <span><b>{P_EARLY} בהרשמה מוקדמת</b>עד יום שני בלילה, אחר כך {P_FULL}</span> : <span><b>{P_FULL}</b>מחיר ההרשמה לסדנה</span>}</li>
+          <li className="ws-price"><Tag size={22} />{early ? <span><b>{P_EARLY} בהרשמה מוקדמת</b>עד יום שני, אחר כך {P_FULL}</span> : <span><b>{P_FULL}</b>מחיר ההרשמה לסדנה</span>}</li>
         </ul>
       </section>
 
@@ -216,7 +216,7 @@ const Workshop = () => {
             <dt>מתי</dt><dd>יום שלישי 29.12, 17:00 עד 21:30</dd>
             <dt>איפה</dt><dd>מרכז כנסים וסדנאות אל סירקולו, אורנים 1, גבעת שמואל</dd>
             <dt>הגעה</dt><dd>יש חניה באזור, ותחבורה ציבורית מגיעה לאזור</dd>
-            <dt>מחיר</dt><dd>{early ? `${P_EARLY} עד יום שני בלילה, אחר כך ${P_FULL}` : P_FULL}</dd>
+            <dt>מחיר</dt><dd>{early ? `${P_EARLY} עד יום שני, אחר כך ${P_FULL}` : P_FULL}</dd>
             <dt>חומרים</dt><dd>נשלחים אליכם מיד אחרי הסדנה</dd>
             <dt>שאלות</dt><dd><a href="mailto:hakolbayadaim@gmail.com" dir="ltr">hakolbayadaim@gmail.com</a></dd>
           </dl>
@@ -235,7 +235,7 @@ const Workshop = () => {
       <section className="ws-end" id="register" data-area="K71">
         <div className="ws-in ws-narrow">
           <h2>מטפל טוב זה כבר לא מספיק. בואו לבנות עסק.</h2>
-          <p className="ws-endprice">{early ? `הרשמה מוקדמת ב־${P_EARLY} עד יום שני בלילה.` : `ההרשמה לסדנה: ${P_FULL}.`}</p>
+          <p className="ws-endprice">{early ? `הרשמה מוקדמת ב־${P_EARLY} עד יום שני.` : `ההרשמה לסדנה: ${P_FULL}.`}</p>
           <Register url={url} className="ws-cta-big" />
           <p className="ws-both">הסדנה מתאימה למטפלות ולמטפלים כאחד.</p>
           <p className="ws-updates">לא יכולים ב־29.12? <a href="/join?src=ws">השאירו פרטים ונעדכן אתכם על המשך הפעילות</a></p>
@@ -248,7 +248,7 @@ const Workshop = () => {
 
       {/* phone only: the price and the button stay in view while reading */}
       <aside className="ws-bar" aria-label="הרשמה מהירה">
-        <span className="ws-bar-price"><b>{early ? P_EARLY : P_FULL}</b><small>{early ? "עד יום שני בלילה" : "הרשמה לסדנה"}</small></span>
+        <span className="ws-bar-price"><b>{early ? P_EARLY : P_FULL}</b><small>{early ? "עד יום שני" : "הרשמה לסדנה"}</small></span>
         <Register url={url} className="ws-cta-sm" />
       </aside>
     </div>
