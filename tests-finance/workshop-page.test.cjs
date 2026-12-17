@@ -18,13 +18,14 @@ test('the only links are the policy pages, the contact email and the registratio
   const links = [...page.matchAll(/(?:href|to)="([^"]*)"/g)].map((m) => m[1]);
   assert.deepStrictEqual([...new Set(links)].sort(), ['/join?src=ws', 'mailto:hakolbayadaim@gmail.com']);
   assert.match(page, /const REGISTER_URL = "https:\/\/pay\.grow\.link\//);
+  assert.match(page, /const REGISTER_URL_FULL = "https:\/\/pay\.grow\.link\//);
   assert.match(page, /safeUrl\(texts\.register_url\)/);   // https only, never javascript:
   assert.ok(!/WorkshopPopup|<Header|<Link /.test(page));
   assert.ok(!/\b0\d{1,2}-?\d{7}\b/.test(page));            // no phone number: the public contact is the email
 });
 
 test('the approved facts are on the page, and the plan names are not', () => {
-  for (const t of ['29.12', '17:00 עד 21:30', 'אורנים 1', 'גבעת שמואל', '59 ₪', '89 ₪', 'מתאימה למטפלות ולמטפלים כאחד']) assert.ok(page.includes(t), t);
+  for (const t of ['29.12', '17:00 עד 21:30', 'אורנים 1', 'גבעת שמואל', '64 ₪', '92 ₪', 'מתאימה למטפלות ולמטפלים כאחד']) assert.ok(page.includes(t), t);
   assert.ok(!/מרחב למטפלים|מרכז מידע/.test(page));
   assert.ok(!/זר\b/.test(page.replace(/זרה|זרות/g, '')));  // "מתעניין", not "אדם זר"
 });

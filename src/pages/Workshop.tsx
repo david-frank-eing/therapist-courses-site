@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, Clock, MapPin, Tag } from "lucide-react";
 import { Illustration, LandingFooter, Logo, useLandingPage } from "@/components/landing/LandingParts";
 import { safeUrl, useWorkshop } from "@/lib/workshop";
@@ -8,7 +8,25 @@ import "@/components/landing/workshop.css";
 // The registration (payment) link is the one David gave on 15/12/2026; a link typed in Admin -> "סדנה" ("קישור הרשמה") replaces it.
 // People who cannot come on the day are sent to /join, which collects details (the tag ?src=ws shows where they came from).
 
-const REGISTER_URL = "https://pay.grow.link/Mjk2NQ~5efc25e23c8159bad45ecaa72e636feb-NDQ2MjgzOQ";
+// two payment pages in Grow, one per price (links given by David on 17/12/2026)
+const REGISTER_URL = "https://pay.grow.link/Mjk2NQ~5efc25e23c8159bad45ecaa72e636feb-NDQ2MjgzOQ";   // 64 ₪
+const REGISTER_URL_FULL = "https://pay.grow.link/Mjk2NQ~d326013ae0335dcaa8a9e1ec8cf2bc4c-NDQ3MTY2NA";   // 92 ₪
+
+// The early-bird price ends on the night between Monday 21.12 and Tuesday 22.12.2026 (23:59 on Monday), Israel time (UTC+2 in winter). After that moment the page shows the
+// regular price by itself and hides the countdown. After that moment the page also switches to the second payment link (92 ₪).
+const DEADLINE = new Date("2026-12-21T23:59:59+02:00").getTime();
+const P_EARLY = "64 ₪";
+const P_FULL = "92 ₪";
+
+const useTimeLeft = () => {
+  const [left, setLeft] = useState(() => DEADLINE - Date.now());
+  useEffect(() => {
+    if (DEADLINE - Date.now() <= 0) return;
+    const t = setInterval(() => setLeft(DEADLINE - Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return left;
+};
 
 const QUESTIONS = [
   "איך מביאים מתעניינים חדשים?",
@@ -52,14 +70,36 @@ const FAQ: [string, ReactNode][] = [
   ["מתי מקבלים את החומרים?", "מיד אחרי הסדנה."],
 ];
 
-const Register = ({ url, className = "" }: { url: string; className?: string }) => (
-  <a className={`ws-cta ${className}`} href={url} target="_blank" rel="noopener noreferrer">אני רוצה להירשם</a>
+const Register = ({ url, className = "", label = "אני רוצה להירשם" }: { url: string; className?: string; label?: string }) => (
+  <a className={`ws-cta ${className}`} href={url} target="_blank" rel="noopener noreferrer">{label}</a>
+);
+
+// the digits change every second, so they are hidden from screen readers; the deadline itself is written in plain text next to them
+const Countdown = ({ left }: { left: number }) => {
+  const s = Math.max(0, Math.floor(left / 1000));
+  const cells: [number, string][] = [[Math.floor(s / 86400), "ימים"], [Math.floor((s % 86400) / 3600), "שעות"], [Math.floor((s % 3600) / 60), "דקות"], [s % 60, "שניות"]];
+  return (
+    <div className="ws-count" aria-hidden="true">
+      {cells.map(([n, l]) => <div key={l}><b>{String(n).padStart(2, "0")}</b><span>{l}</span></div>)}
+    </div>
+  );
+};
+
+// a registration button in the middle of the page, with the current price next to it
+const Act = ({ url, early }: { url: string; early: boolean }) => (
+  <div className="ws-act">
+    <Register url={url} />
+    <small>{early ? `${P_EARLY} עד יום שני, 21.12 בשעה 23:59 (אחר כך ${P_FULL})` : `מחיר ההרשמה: ${P_FULL}`}</small>
+  </div>
 );
 
 const Workshop = () => {
   useLandingPage("ws", "מטפל טוב זה כבר לא מספיק: סדנה עסקית למטפלים | הכול בידיים");
   const { texts } = useWorkshop();
-  const url = safeUrl(texts.register_url) || REGISTER_URL;
+  const left = useTimeLeft();
+  const early = left > 0;
+  // a link typed in Admin replaces the early-bird link only; after the deadline the 92 ₪ page is used
+  const url = early ? (safeUrl(texts.register_url) || REGISTER_URL) : REGISTER_URL_FULL;
 
   return (
     <div className="lp ws">
@@ -71,8 +111,24 @@ const Workshop = () => {
           <div className="ws-words">
             <span className="ws-badge">סדנה עסקית למטפלות ולמטפלים</span>
             <h1>מטפל טוב זה כבר לא מספיק</h1>
-            <p className="ws-lead">איך מתעניין הופך למטופל שלכם, ואיך הוא נשאר.</p>
-            <Register url={url} />
+            <p className="ws-lead">איך להביא מתעניינים חדשים, להפוך אותם למטופלים ולגרום להם לחזור לקליניקה.</p>
+            <p className="ws-by">דוד פרנק | 25 שנות ניסיון בטיפול ובהכשרת מטפלים</p>
+            {early ? (
+              <div className="ws-pricebox">
+                <p className="ws-pb-top">מחיר הרשמה מוקדמת לזמן מוגבל</p>
+                <p className="ws-pb-price"><strong>{P_EARLY}</strong><em>בלבד</em><s aria-label={`מחיר רגיל ${P_FULL}`}>{P_FULL}</s></p>
+                <p className="ws-pb-until">עד יום שני, 21.12 בשעה 23:59 · חיסכון של כ־30%</p>
+                <p className="ws-pb-ends">המחיר עולה בעוד:</p>
+                <Countdown left={left} />
+              </div>
+            ) : (
+              <div className="ws-pricebox">
+                <p className="ws-pb-top">מחיר ההרשמה לסדנה</p>
+                <p className="ws-pb-price"><strong>{P_FULL}</strong></p>
+              </div>
+            )}
+            <Register url={url} label="אני רוצה להבטיח את מקומי בסדנה" />
+            <p className="ws-secure">הרשמה מיידית ותשלום מאובטח</p>
           </div>
           <Illustration />
         </div>
@@ -80,7 +136,7 @@ const Workshop = () => {
           <li><CalendarDays size={22} /><span><b>יום שלישי, 29.12</b>סדנה פרונטלית</span></li>
           <li><Clock size={22} /><span><b>17:00 עד 21:30</b>4.5 שעות</span></li>
           <li><MapPin size={22} /><span><b>אל סירקולו, גבעת שמואל</b>אורנים 1, יש חניה באזור</span></li>
-          <li className="ws-price"><Tag size={22} /><span><b>59 ₪ בהרשמה מוקדמת</b>עד יום ראשון בלילה, אחר כך 89 ₪</span></li>
+          <li className="ws-price"><Tag size={22} />{early ? <span><b>{P_EARLY} בהרשמה מוקדמת</b>עד יום שני בלילה, אחר כך {P_FULL}</span> : <span><b>{P_FULL}</b>מחיר ההרשמה לסדנה</span>}</li>
         </ul>
       </section>
 
@@ -113,6 +169,7 @@ const Workshop = () => {
             ))}
           </ol>
           <p className="ws-note">בלי מחשבים ובלי לרשום כל מילה: כל החומרים נשלחים אליכם אחרי הסדנה, כדי שתוכלו להקשיב.</p>
+          <Act url={url} early={early} />
         </div>
       </section>
 
@@ -137,14 +194,18 @@ const Workshop = () => {
       <section className="ws-sec" data-area="K70">
         <div className="ws-in ws-narrow">
           <h2>מי אני</h2>
-          <p>אני דוד פרנק, מטפל רפואי וספורטיבי כבר כ־25 שנה, מרצה ומדריך מטפלים.</p>
-          <p>אני עובד עם חיילים פצועים ועם אנשים סיעודיים, ועבדתי בכמה וכמה מסגרות טיפוליות.</p>
-          <p>הקמתי את "הכול בידיים" כדי לתת למטפלים את מה שלא מלמדים בלימודי הרפואה המשלימה: איך לבנות קליניקה ולהביא את האנשים המתאימים לנו, אלה שבוחרים להגיע אליה כל פעם מחדש.</p>
+          <h3>מטפל שמכיר את העולם שלכם מבפנים</h3>
+          <p>אני דוד פרנק, מטפל בעיסוי רפואי וספורטיבי כבר כ־25 שנה, מרצה ומדריך מטפלים.</p>
+          <p>במהלך השנים לימדתי והכשרתי קבוצות רבות של מטפלים, עבדתי עם ספורטאים, חיילים פצועים ואנשים במצבים רפואיים מורכבים, וניהלתי את הפעילות העסקית שלי כמטפל עצמאי.</p>
+          <p>לאורך הדרך הבנתי שיש פער גדול בין מה שאנחנו לומדים בבתי הספר למטפלים לבין מה שאנחנו צריכים לדעת כדי לבנות קליניקה מצליחה.</p>
+          <p>מתוך ההבנה הזאת הקמתי את "הכול בידיים".</p>
+          <p>אני מאמין שלכל מטפל יש את הייחודיות שלו, שיש מקום לכולנו בתחום ושלא צריך להפוך לאיש מכירות כדי להצליח.</p>
           <blockquote>אם יש לכם יכולת לעזור לאנשים, מגיע להם לפחות לדעת שאתם קיימים.</blockquote>
           <div className="ws-photos">
             <img src="/landing/ws-1.webp" width={1000} height={1250} loading="lazy" alt="טיפול בכתף ובצוואר, עם סרט קינזיולוגי על הכתף" />
             <img src="/landing/ws-2.webp" width={1400} height={1005} loading="lazy" alt="הדגמת טכניקת טיפול על מטופל בסדנה" />
           </div>
+          <Act url={url} early={early} />
         </div>
       </section>
 
@@ -155,7 +216,7 @@ const Workshop = () => {
             <dt>מתי</dt><dd>יום שלישי 29.12, 17:00 עד 21:30</dd>
             <dt>איפה</dt><dd>מרכז כנסים וסדנאות אל סירקולו, אורנים 1, גבעת שמואל</dd>
             <dt>הגעה</dt><dd>יש חניה באזור, ותחבורה ציבורית מגיעה לאזור</dd>
-            <dt>מחיר</dt><dd>59 ₪ עד יום ראשון בלילה, אחר כך 89 ₪</dd>
+            <dt>מחיר</dt><dd>{early ? `${P_EARLY} עד יום שני בלילה, אחר כך ${P_FULL}` : P_FULL}</dd>
             <dt>חומרים</dt><dd>נשלחים אליכם מיד אחרי הסדנה</dd>
             <dt>שאלות</dt><dd><a href="mailto:hakolbayadaim@gmail.com" dir="ltr">hakolbayadaim@gmail.com</a></dd>
           </dl>
@@ -174,7 +235,7 @@ const Workshop = () => {
       <section className="ws-end" id="register" data-area="K71">
         <div className="ws-in ws-narrow">
           <h2>מטפל טוב זה כבר לא מספיק. בואו לבנות עסק.</h2>
-          <p className="ws-endprice">הרשמה מוקדמת ב־59 ₪ עד יום ראשון בלילה.</p>
+          <p className="ws-endprice">{early ? `הרשמה מוקדמת ב־${P_EARLY} עד יום שני בלילה.` : `ההרשמה לסדנה: ${P_FULL}.`}</p>
           <Register url={url} className="ws-cta-big" />
           <p className="ws-both">הסדנה מתאימה למטפלות ולמטפלים כאחד.</p>
           <p className="ws-updates">לא יכולים ב־29.12? <a href="/join?src=ws">השאירו פרטים ונעדכן אתכם על המשך הפעילות</a></p>
@@ -187,7 +248,7 @@ const Workshop = () => {
 
       {/* phone only: the price and the button stay in view while reading */}
       <aside className="ws-bar" aria-label="הרשמה מהירה">
-        <span className="ws-bar-price"><b>59 ₪</b><small>עד יום ראשון בלילה</small></span>
+        <span className="ws-bar-price"><b>{early ? P_EARLY : P_FULL}</b><small>{early ? "עד יום שני בלילה" : "הרשמה לסדנה"}</small></span>
         <Register url={url} className="ws-cta-sm" />
       </aside>
     </div>
