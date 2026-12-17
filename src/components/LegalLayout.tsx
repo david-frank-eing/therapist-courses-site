@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/button";
 
 // Shared frame of the three legal pages (privacy, terms, accessibility). A small header like /welcome (no site menu:
 // the menu leads to pages that are closed to guests while the site is in maintenance mode), a readable text column,
@@ -25,9 +24,8 @@ export const LegalList = ({ items }: { items: ReactNode[] }) => (
 export const LegalLayout = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="min-h-screen bg-background">
     <header className="border-t-4 border-brand-orange bg-card border-b border-border">
-      <div className="container flex items-center justify-between h-16">
+      <div className="container flex items-center h-16">
         <Link to="/welcome"><img src="/logo.png" alt="הכול בידיים - מרכז מידע למטפלים במגע" className="h-12 w-auto" /></Link>
-        <Button asChild variant="ghost" size="sm"><Link to="/assistant">לעוזר העסקי</Link></Button>
       </div>
     </header>
     <main className="container max-w-3xl py-10 md:py-14 space-y-8 text-right leading-relaxed">
