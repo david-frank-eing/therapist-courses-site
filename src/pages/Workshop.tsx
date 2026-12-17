@@ -64,6 +64,7 @@ const Workshop = () => {
   return (
     <div className="lp ws">
       <header><Logo /></header>
+      <main>
 
       <section className="ws-hero" data-area="K68">
         <div className="ws-hero-in">
@@ -180,13 +181,15 @@ const Workshop = () => {
         </div>
       </section>
 
+      </main>
+
       <LandingFooter />
 
       {/* phone only: the price and the button stay in view while reading */}
-      <div className="ws-bar">
+      <aside className="ws-bar" aria-label="הרשמה מהירה">
         <span className="ws-bar-price"><b>59 ₪</b><small>עד יום ראשון בלילה</small></span>
         <Register url={url} className="ws-cta-sm" />
-      </div>
+      </aside>
     </div>
   );
 };

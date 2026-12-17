@@ -7,6 +7,7 @@ const Start = () => {
   useLandingPage("start", "אתם יודעים לטפל, נעזור עם כל השאר | הכול בידיים");
   return (
     <div className="lp lp-start">
+      <main>
       <div className="hero">
         <div className="side" data-area="K64">
           <Logo />
@@ -32,6 +33,7 @@ const Start = () => {
         </ul>
         <p>עיסוי, רפלקסולוגיה, שיאצו או כל טיפול אחר שנעשה בידיים.</p>
       </div>
+      </main>
       <LandingFooter />
     </div>
   );

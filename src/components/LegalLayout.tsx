@@ -37,9 +37,9 @@ export const LegalLayout = ({ title, children }: { title: string; children: Reac
       </div>
       {children}
       <nav aria-label="מסמכים משפטיים" className="border-t border-border pt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <Link className="text-brand-orange underline" to="/privacy">מדיניות פרטיות</Link>
-        <Link className="text-brand-orange underline" to="/terms">תנאי שימוש</Link>
-        <Link className="text-brand-orange underline" to="/accessibility">הצהרת נגישות</Link>
+        <Link className="text-[#a35005] underline" to="/privacy">מדיניות פרטיות</Link>
+        <Link className="text-[#a35005] underline" to="/terms">תנאי שימוש</Link>
+        <Link className="text-[#a35005] underline" to="/accessibility">הצהרת נגישות</Link>
       </nav>
     </main>
   </div>

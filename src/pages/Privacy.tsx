@@ -7,7 +7,7 @@ const Privacy = () => (
   <LegalLayout title="מדיניות פרטיות">
     <p className="text-foreground">
       "הכול בידיים" (מרכז מידע למטפלים במגע) מכבדת את הפרטיות שלכם. המסמך מסביר איזה מידע נאסף באתר, למה, מי מעבד אותו, כמה זמן הוא נשמר ומה הזכויות שלכם.
-      לפניות בנושא פרטיות: <a className="text-brand-orange underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a>.
+      לפניות בנושא פרטיות: <a className="text-[#a35005] underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a>.
     </p>
 
     <LegalSection title="איזה מידע נאסף">
@@ -57,7 +57,7 @@ const Privacy = () => (
     <LegalSection title="הזכויות שלכם">
       <p className="text-foreground">
         אתם רשאים לבקש לעיין במידע שנשמר עליכם, לתקן אותו או למחוק אותו, ולבטל בכל עת את ההסכמה לקבל מאיתנו מידע ופניות.
-        כתבו אלינו ל-<a className="text-brand-orange underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a> ונטפל בכך בהקדם.
+        כתבו אלינו ל-<a className="text-[#a35005] underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a> ונטפל בכך בהקדם.
       </p>
     </LegalSection>
 

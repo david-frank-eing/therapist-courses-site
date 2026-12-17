@@ -26,7 +26,7 @@ const Accessibility = () => (
 
     <LegalSection title="נתקלתם בבעיה?">
       <p className="text-foreground">
-        נשמח לשמוע ולתקן. פנו אלינו ל-<a className="text-brand-orange underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a> וציינו באיזה דף ומה הקושי, ונחזור אליכם בהקדם.
+        נשמח לשמוע ולתקן. פנו אלינו ל-<a className="text-[#a35005] underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a> וציינו באיזה דף ומה הקושי, ונחזור אליכם בהקדם.
       </p>
     </LegalSection>
   </LegalLayout>

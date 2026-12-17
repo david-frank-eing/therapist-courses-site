@@ -48,12 +48,12 @@ const Terms = () => (
     </LegalSection>
 
     <LegalSection title="פרטיות">
-      <p className="text-foreground">השימוש במידע שלכם מוסבר ב<a className="text-brand-orange underline" href="/privacy">מדיניות הפרטיות</a>.</p>
+      <p className="text-foreground">השימוש במידע שלכם מוסבר ב<a className="text-[#a35005] underline" href="/privacy">מדיניות הפרטיות</a>.</p>
     </LegalSection>
 
     <LegalSection title="דין חל ויצירת קשר">
       <p className="text-foreground">
-        על התנאים חל הדין הישראלי. שאלות ופניות: <a className="text-brand-orange underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a>.
+        על התנאים חל הדין הישראלי. שאלות ופניות: <a className="text-[#a35005] underline" href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a>.
         אנחנו רשאים לעדכן את התנאים, ותאריך העדכון האחרון מופיע בראש המסמך.
       </p>
     </LegalSection>
