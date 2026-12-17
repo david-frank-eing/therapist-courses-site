@@ -47,3 +47,19 @@ test('the two photos are served by this site and are light enough for a phone', 
     assert.ok(fs.statSync(path.join(root, f)).size < 200 * 1024, f);
   }
 });
+
+test('Meta Pixel: only on the landing pages, under the CSP, with the three events', () => {
+  const px = read('src/lib/metaPixel.ts');
+  assert.match(px, /PIXEL_ID = "1510036824562628"/);
+  assert.match(read('src/components/landing/LandingParts.tsx'), /trackPixel\("PageView"\)/);
+  assert.match(page, /trackPixel\("InitiateCheckout"/);
+  const thanks = read('src/pages/WorkshopThanks.tsx');
+  assert.match(thanks, /trackPixel\("Purchase"/);
+  assert.match(thanks, /noindex/);
+  assert.ok(!/fbq|metaPixel/.test(read('index.html')));            // not on the whole site
+  const csp = read('public/_headers').match(/Content-Security-Policy: (.*)/)[1];
+  assert.match(csp, /script-src 'self' https:\/\/connect\.facebook\.net;/);
+  assert.match(csp, /connect-src [^;]*https:\/\/www\.facebook\.com/);
+  assert.ok(!/unsafe-inline'[^;]*;?\s*img/.test(csp.split('script-src')[1].split(';')[0]));   // scripts stay without unsafe-inline
+  assert.match(read('src/pages/Privacy.tsx'), /Meta/);
+});

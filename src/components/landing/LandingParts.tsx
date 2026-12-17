@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { FORM_ID } from "./LandingForm";
 import { trackPage } from "@/lib/track";
+import { trackPixel } from "@/lib/metaPixel";
 import "./landing.css";
 
 // Shared pieces of the two lead pages. No site menu, no products and no popup: the page only collects details.
@@ -8,6 +9,7 @@ import "./landing.css";
 export const useLandingPage = (page: "join" | "start" | "ws", title: string) => {
   useEffect(() => {
     trackPage(page);
+    trackPixel("PageView");   // Meta Pixel, landing pages only
     const before = document.title;
     document.title = title;
     return () => { document.title = before; };

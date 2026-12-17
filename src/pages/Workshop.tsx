@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { CalendarDays, Clock, MapPin, Tag } from "lucide-react";
 import { Illustration, LandingFooter, Logo, useLandingPage } from "@/components/landing/LandingParts";
 import { safeUrl, useWorkshop } from "@/lib/workshop";
+import { trackPixel } from "@/lib/metaPixel";
 import "@/components/landing/workshop.css";
 
 // "/workshop": the page of the 29.12 workshop (text approved by David on 15/12/2026). Look: the same family as /join and /start.
@@ -99,10 +100,14 @@ const Workshop = () => {
   const left = useTimeLeft();
   const early = left > 0;
   // a link typed in Admin replaces the early-bird link only; after the deadline the 92 ₪ page is used
+  // any click on a registration button = the start of a purchase (the payment itself happens on Grow, see /workshop/thanks)
+  const onClick = (e: MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("a.ws-cta")) trackPixel("InitiateCheckout", { value: early ? 64 : 92, currency: "ILS", content_name: "workshop-2026-12-29" });
+  };
   const url = early ? (safeUrl(texts.register_url) || REGISTER_URL) : REGISTER_URL_FULL;
 
   return (
-    <div className="lp ws">
+    <div className="lp ws" onClick={onClick}>
       <header><Logo /></header>
       <main>
 
