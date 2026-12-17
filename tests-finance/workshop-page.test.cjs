@@ -63,3 +63,9 @@ test('Meta Pixel: only on the landing pages, under the CSP, with the three event
   assert.ok(!/unsafe-inline'[^;]*;?\s*img/.test(csp.split('script-src')[1].split(';')[0]));   // scripts stay without unsafe-inline
   assert.match(read('src/pages/Privacy.tsx'), /Meta/);
 });
+
+test('the thank-you page has the meeting details and reports the purchase', () => {
+  const t = read('src/pages/WorkshopThanks.tsx').replace(/ /g, ' ');
+  for (const x of ['29.12', '17:00 עד 21:30', 'אורנים 1', 'גבעת שמואל', 'trackPixel("Purchase"']) assert.ok(t.includes(x), x);
+  assert.match(t, /sessionStorage/);   // once per session
+});
