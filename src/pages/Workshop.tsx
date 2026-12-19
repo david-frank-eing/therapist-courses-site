@@ -93,7 +93,7 @@ const Act = ({ url, early }: { url: string; early: boolean }) => (
 );
 
 const Workshop = () => {
-  useLandingPage("ws", "מטפל טוב זה כבר לא מספיק: סדנה עסקית למטפלים | הכול בידיים");
+  useLandingPage("ws", "סדנה עסקית למטפלים: איך להתפרנס מהמקצוע שאתם אוהבים | הכול בידיים");
   const { texts } = useWorkshop();
   const left = useTimeLeft();
   const early = left > 0;
