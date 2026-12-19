@@ -78,7 +78,7 @@ const Countdown = ({ left }: { left: number }) => {
   const s = Math.max(0, Math.floor(left / 1000));
   const cells: [number, string][] = [[Math.floor(s / 86400), "ימים"], [Math.floor((s % 86400) / 3600), "שעות"], [Math.floor((s % 3600) / 60), "דקות"], [s % 60, "שניות"]];
   return (
-    <div className="ws-count" dir="rtl" aria-hidden="true">
+    <div className="ws-count" dir="ltr" aria-hidden="true">
       {cells.map(([n, l]) => <div key={l}><b>{String(n).padStart(2, "0")}</b><span>{l}</span></div>)}
     </div>
   );
