@@ -121,8 +121,10 @@ const Workshop = () => {
                 <p className="ws-pb-top">מחיר הרשמה מוקדמת לזמן מוגבל</p>
                 <p className="ws-pb-price"><strong>{P_EARLY}</strong><em>בלבד</em><s aria-label={`מחיר רגיל ${P_FULL}`}>{P_FULL}</s></p>
                 <p className="ws-pb-until">עד יום שני · חיסכון של כ־30%</p>
-                <p className="ws-pb-ends">המחיר עולה בעוד:</p>
-                <Countdown left={left} />
+                <div className="ws-pb-clock">
+                  <p className="ws-pb-ends">המחיר עולה בעוד:</p>
+                  <Countdown left={left} />
+                </div>
               </div>
             ) : (
               <div className="ws-pricebox">
@@ -133,7 +135,15 @@ const Workshop = () => {
             <Register url={url} />
             <p className="ws-secure">הרשמה מיידית ותשלום מאובטח</p>
           </div>
-          <Illustration />
+          <div className="ws-side">
+            <Illustration />
+            {early && (
+              <div className="ws-clock">
+                <p>המחיר עולה בעוד:</p>
+                <Countdown left={left} />
+              </div>
+            )}
+          </div>
         </div>
         <ul className="ws-facts">
           <li><CalendarDays size={22} /><span><b>יום שלישי, 29.12</b>סדנה פרונטלית</span></li>
