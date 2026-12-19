@@ -250,7 +250,8 @@ const Workshop = () => {
 
       <section className="ws-end" id="register" data-area="K71">
         <div className="ws-in ws-narrow">
-          <h2>מטפל טוב זה כבר לא מספיק. בואו לבנות עסק.</h2>
+          <h2>שנת 2027 יכולה להיראות אחרת. ההחלטה מתחילה ב־29.12.</h2>
+          <p className="ws-endlead">יש לכם את הידע המקצועי. בואו נוסיף את הצד העסקי.</p>
           <p className="ws-endprice">{early ? `הרשמה מוקדמת ב־${P_EARLY} עד יום שני.` : `ההרשמה לסדנה: ${P_FULL}.`}</p>
           <Register url={url} className="ws-cta-big" />
           <p className="ws-both">הסדנה מתאימה למטפלות ולמטפלים כאחד.</p>
