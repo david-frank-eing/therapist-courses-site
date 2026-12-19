@@ -34,6 +34,7 @@ const PAINS = [
   "מטופלים מרוצים מסיימים טיפול ולא חוזרים.",
   "אתם מפרסמים ברשתות, אבל הטלפון לא מצלצל מספיק.",
   "אתם רואים מטפלים עם פחות ניסיון מכם שמצליחים למלא את הקליניקה.",
+  "במקום להתמקד בטיפול, אתם עסוקים בחיפוש אחר המטופל הבא.",
 ];
 
 const QUESTIONS = [
@@ -50,16 +51,6 @@ const GET: [string, string][] = [
   ["שימור: מטופל שממשיך להגיע וגם ממליץ", "מטופל שנשאר איתנו בקשר, חוזר כשצריך שוב טיפול, וממליץ עלינו גם בלי שנבקש."],
   ["ביטחון עצמי עסקי", "איך מבקשים תשלום, מציבים מחיר ומדברים על עצמכם בלי מבוכה."],
   ["שיטת עבודה מסודרת ותהליכים אוטומטיים", "סדר פשוט לשבוע העבודה, וכלי בינה מלאכותית שמורידים מכם עבודה, בלי להפוך למומחי טכנולוגיה."],
-];
-
-// only the first line was confirmed by David; the rest is a proposal to confirm before the page goes live
-const AGENDA: [string, string][] = [
-  ["17:00", "פתיחה והכרות"],
-  ["17:45", "גיוס ושיווק"],
-  ["19:00", "הפסקה"],
-  ["19:30", "שימור, מחיר וביטחון עצמי"],
-  ["20:30", "בינה מלאכותית ושיטת עבודה"],
-  ["21:15", "שאלות ותשובות וסיכום"],
 ];
 
 const WHO = [
@@ -87,7 +78,7 @@ const Countdown = ({ left }: { left: number }) => {
   const s = Math.max(0, Math.floor(left / 1000));
   const cells: [number, string][] = [[Math.floor(s / 86400), "ימים"], [Math.floor((s % 86400) / 3600), "שעות"], [Math.floor((s % 3600) / 60), "דקות"], [s % 60, "שניות"]];
   return (
-    <div className="ws-count" aria-hidden="true">
+    <div className="ws-count" dir="rtl" aria-hidden="true">
       {cells.map(([n, l]) => <div key={l}><b>{String(n).padStart(2, "0")}</b><span>{l}</span></div>)}
     </div>
   );
@@ -154,20 +145,45 @@ const Workshop = () => {
 
       <section className="ws-sec" data-area="K69">
         <div className="ws-in">
+          <p className="ws-big">השקעתם שנים בלימודים, בהכשרות ובהתמקצעות.</p>
+          <p className="ws-big">רכשתם ידע, צברתם ניסיון, עזרתם לאנשים ושיפרתם את איכות החיים שלהם.</p>
           <p className="ws-big ws-pain-lead">אבל בצד העסקי אתם מאבדים שליטה, מרגישים שהעסק מתפרק קצת יותר בכל יום, והמציאות לא נראית כמו שדמיינתם אותה.</p>
           <ul className="ws-pains">
             {PAINS.map((x) => <li key={x}>{x}</li>)}
           </ul>
+          <p className="ws-ask">אם תמשיכו להתנהל בדיוק כפי שהתנהלתם עד היום, מה יגרום לשנת 2027 להיראות אחרת?</p>
+        </div>
+      </section>
+
+      <section className="ws-sec ws-cream" data-area="K73">
+        <div className="ws-in">
           <h2 className="ws-source">לימדו אותנו להיות מטפלים, אבל לא לימדו אותנו איך לנהל את עצמנו ואיך להתפרנס מהמקצוע שאנחנו כל כך אוהבים.</h2>
           <p className="ws-big">לימדו אותנו לאבחן, לטפל ולעזור לאנשים. אבל לא בהכרח לימדו אותנו איך לבנות עסק, לשווק את עצמנו, להתמודד עם התנגדויות של מטופלים, לשמר מטופלים ולייצר יציבות עסקית.</p>
           <p className="ws-big">החדשות הטובות הן שאלו מיומנויות שאפשר ללמוד.</p>
           <p className="ws-hl">קליניקה מלאה במטופלים שמתאימים לנו, שאנחנו אוהבים לטפל בהם – זה לא חלום וזה לא עניין של מזל.</p>
-          <p className="ws-big ws-bridge">אלה השאלות שנענה עליהן בסדנה:</p>
+        </div>
+      </section>
 
+      <section className="ws-sec" data-area="K70">
+        <div className="ws-in ws-me">
+          <img src="/landing/ws-3.webp" width={675} height={825} loading="lazy" alt="דוד פרנק מרצה בפני קבוצת מטפלים" />
+          <div>
+            <h2>נעים להכיר, אני דוד פרנק.</h2>
+            <p>כבר 25 שנה אני עוסק בעולם הטיפול. במהלך השנים טיפלתי, לימדתי והכשרתי מטפלים, וליוויתי סטודנטים בתחילת דרכם המקצועית.</p>
+            <p>אני מאמין שלכל מטפל יש את הייחודיות שלו ושיש מקום לכולנו בשוק.</p>
+            <p>מתוך ההיכרות שלי עם האתגרים העסקיים של מטפלים, הקמתי את "הכול בידיים" – מרכז ידע וצמיחה עסקית למטפלים.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="ws-sec ws-cream">
+        <div className="ws-in">
+          <h2>על מה נעבוד בסדנה</h2>
           <ul className="ws-q">
             {QUESTIONS.map((q) => <li key={q}>{q}</li>)}
           </ul>
           <p className="ws-big">השקענו כל כך הרבה בללמוד את התחום שלנו. <b>אז למה לא להשקיע את הזמן להבין, אחת ולתמיד, איך מביאים את המטופלים שמתאימים לנו?</b></p>
+          <Act url={url} early={early} />
         </div>
       </section>
 
@@ -193,39 +209,12 @@ const Workshop = () => {
         </div>
       </section>
 
-      <section className="ws-sec">
-        <div className="ws-in ws-narrow">
-          <h2>איך נראים 4.5 השעות</h2>
-          <ol className="ws-agenda">
-            {AGENDA.map(([t, d]) => <li key={t}><time>{t}</time><span>{d}</span></li>)}
-          </ol>
-        </div>
-      </section>
-
       <section className="ws-sec ws-cream">
         <div className="ws-in">
           <h2>למי זה מתאים</h2>
           <ul className="ws-chips">
             {WHO.map((w) => <li key={w}>{w}</li>)}
           </ul>
-        </div>
-      </section>
-
-      <section className="ws-sec" data-area="K70">
-        <div className="ws-in ws-narrow">
-          <h2>מי אני</h2>
-          <h3>מטפל שמכיר את העולם שלכם מבפנים</h3>
-          <p>אני דוד פרנק, מטפל בעיסוי רפואי וספורטיבי כבר כ־25 שנה, מרצה ומדריך מטפלים.</p>
-          <p>במהלך השנים לימדתי והכשרתי קבוצות רבות של מטפלים, עבדתי עם ספורטאים, חיילים פצועים ואנשים במצבים רפואיים מורכבים, וניהלתי את הפעילות העסקית שלי כמטפל עצמאי.</p>
-          <p>לאורך הדרך הבנתי שיש פער גדול בין מה שאנחנו לומדים בבתי הספר למטפלים לבין מה שאנחנו צריכים לדעת כדי לבנות קליניקה מצליחה.</p>
-          <p>מתוך ההבנה הזאת הקמתי את "הכול בידיים".</p>
-          <p>אני מאמין שלכל מטפל יש את הייחודיות שלו, שיש מקום לכולנו בתחום ושלא צריך להפוך לאיש מכירות כדי להצליח.</p>
-          <blockquote>אם יש לכם יכולת לעזור לאנשים, מגיע להם לפחות לדעת שאתם קיימים.</blockquote>
-          <div className="ws-photos">
-            <img src="/landing/ws-1.webp" width={1000} height={1250} loading="lazy" alt="טיפול בכתף ובצוואר, עם סרט קינזיולוגי על הכתף" />
-            <img src="/landing/ws-2.webp" width={1400} height={1005} loading="lazy" alt="הדגמת טכניקת טיפול על מטופל בסדנה" />
-          </div>
-          <Act url={url} early={early} />
         </div>
       </section>
 

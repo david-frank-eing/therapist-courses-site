@@ -61,6 +61,7 @@
     { "code": "K67", "name": "ניהול, מה עבד: יוצר הקישורים", "sel": "[data-area=\"K67\"]", "where": "src/components/admin/AdResults.tsx" },
     { "code": "K68", "name": "דף /workshop: פתיחה ופרטי הסדנה", "sel": "[data-area=\"K68\"]", "where": "src/pages/Workshop.tsx" },
     { "code": "K69", "name": "דף /workshop: המצב שלנו", "sel": "[data-area=\"K69\"]", "where": "src/pages/Workshop.tsx" },
+    { "code": "K73", "name": "דף /workshop: מקור הבעיה והתקווה", "sel": "[data-area=\"K73\"]", "where": "src/pages/Workshop.tsx" },
     { "code": "K70", "name": "דף /workshop: מי אני", "sel": "[data-area=\"K70\"]", "where": "src/pages/Workshop.tsx" },
     { "code": "K71", "name": "דף /workshop: הרשמה", "sel": "[data-area=\"K71\"]", "where": "src/pages/Workshop.tsx" },
     { "code": "K72", "name": "דף תודה אחרי הרשמה לסדנה", "sel": "[data-area=\"K72\"]", "where": "src/pages/WorkshopThanks.tsx" }

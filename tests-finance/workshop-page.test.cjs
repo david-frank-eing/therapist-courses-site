@@ -41,8 +41,8 @@ test('the page is counted, and people who cannot come are sent to /join, which c
   assert.ok(!/[֐-׿]/.test(sql));
 });
 
-test('the two photos are served by this site and are light enough for a phone', () => {
-  for (const f of ['public/landing/ws-1.webp', 'public/landing/ws-2.webp']) {
+test('the photo is served by this site and are light enough for a phone', () => {
+  for (const f of ['public/landing/ws-3.webp']) {
     assert.ok(page.includes(f.replace('public', '')), f);
     assert.ok(fs.statSync(path.join(root, f)).size < 200 * 1024, f);
   }
