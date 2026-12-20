@@ -28,13 +28,13 @@ export const BETWEEN_STAGES = [
 export const TIME_ESTIMATE = 'כ־10 עד 12 דקות';
 
 // The title of the screen at the end (replaces "השלמת את ההערכה").
-// David has not chosen yet among the three drafts; option 1 is in use until he does.
+// David chose option 3 (20/12/2026).
 export const ENDING_TITLE_OPTIONS = [
   (name) => name ? `${name}, הנה התמונה של הקליניקה שלך` : 'הנה התמונה של הקליניקה שלך',
   (name) => name ? `${name}, הקדשת זמן לקליניקה שלך, וזה כבר צעד` : 'הקדשת זמן לקליניקה שלך, וזה כבר צעד',
   (name) => name ? `תודה שעצרת להסתכל פנימה, ${name}. הדוח שלך מוכן` : 'תודה שעצרת להסתכל פנימה. הדוח שלך מוכן',
 ];
-export const ENDING_TITLE = ENDING_TITLE_OPTIONS[0];
+export const ENDING_TITLE = ENDING_TITLE_OPTIONS[2];
 
 // "צעד ראשון אפשרי": one small, non-binding step, shown only under the domains chosen as development directions.
 // By domain key. It changes nothing in the scoring.

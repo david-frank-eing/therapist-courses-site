@@ -206,7 +206,9 @@ test('the stages walk every question once, in the original order; every new text
   assert.deepStrictEqual(flow.STAGES.flatMap(s => s.ids), content.Q.map(q => q.id));
   assert.strictEqual(flow.BETWEEN_STAGES.length, flow.STAGES.length - 1);
   assert.deepStrictEqual(Object.keys(flow.FIRST_STEP), content.D.map(d => d.key));
-  assert.strictEqual(flow.ENDING_TITLE, flow.ENDING_TITLE_OPTIONS[0]);
+  assert.strictEqual(flow.ENDING_TITLE, flow.ENDING_TITLE_OPTIONS[2]);   // David's choice, 20/12/2026
+  assert.strictEqual(flow.ENDING_TITLE('נועה'), 'תודה שעצרת להסתכל פנימה, נועה. הדוח שלך מוכן');
+  assert.strictEqual(flow.ENDING_TITLE(''), 'תודה שעצרת להסתכל פנימה. הדוח שלך מוכן');
 });
 
 test('the report: screen and email come from one model; first steps only under development directions; strengths first', async () => {
@@ -229,7 +231,7 @@ test('the report: screen and email come from one model; first steps only under d
   }
   assert.ok(strengthsKeys.size);
   assert.match(html, /^<!doctype html><html lang="he" dir="rtl">/);
-  assert.ok(html.includes('נועה, הנה התמונה של הקליניקה שלך'));
+  assert.ok(html.includes('תודה שעצרת להסתכל פנימה, נועה. הדוח שלך מוכן'));
 });
 
 test('the name in the email: letters only, so nothing a stranger types can become a link or a message', async () => {
