@@ -13,19 +13,36 @@ import "@/components/landing/workshop.css";
 const REGISTER_URL = "https://pay.grow.link/Mjk2NQ~5efc25e23c8159bad45ecaa72e636feb-NDQ2MjgzOQ";   // 64 ₪
 const REGISTER_URL_FULL = "https://pay.grow.link/Mjk2NQ~d326013ae0335dcaa8a9e1ec8cf2bc4c-NDQ3MTY2NA";   // 92 ₪
 
+// "/workshop-2": a copy of this page with its own early-bird offer (David, 20/12/2026): the Grow page below (59 ₪ there),
+// valid until Thursday 24.12.2026 at 23:59 Israel time; after that the copy shows 92 ₪ and uses the same 92 ₪ link as /workshop.
+export const REGISTER_URL_WS2 = "https://pay.grow.link/Mjk2NQ~e81d05ec034430dfda5655b1aa77b355-NDQ4NzA5Mg";   // 59 ₪
+
 // The early-bird price ends on the night between Monday 21.12 and Tuesday 22.12.2026 (23:59 on Monday), Israel time (UTC+2 in winter). After that moment the page shows the
 // regular price by itself and hides the countdown. After that moment the page also switches to the second payment link (92 ₪).
 const DEADLINE = new Date("2026-12-21T23:59:59+02:00").getTime();
-const P_EARLY = "64 ₪";
 const P_FULL = "92 ₪";
 
-const useTimeLeft = () => {
-  const [left, setLeft] = useState(() => DEADLINE - Date.now());
+// the early-bird offer of a page: its price, until when, and (optionally) its own payment link
+export interface WorkshopOffer { earlyUrl?: string; earlyPrice: string; earlyValue: number; deadline: number; untilDay: string; saving: string }
+
+const OFFER_WS: WorkshopOffer = { earlyPrice: "64 ₪", earlyValue: 64, deadline: DEADLINE, untilDay: "יום שני", saving: "כ־30%" };
+
+export const OFFER_WS2: WorkshopOffer = {
+  earlyUrl: REGISTER_URL_WS2,
+  earlyPrice: "59 ₪",
+  earlyValue: 59,
+  deadline: new Date("2026-12-24T23:59:59+02:00").getTime(),
+  untilDay: "יום חמישי",
+  saving: "כ־35%",
+};
+
+const useTimeLeft = (deadline: number) => {
+  const [left, setLeft] = useState(() => deadline - Date.now());
   useEffect(() => {
-    if (DEADLINE - Date.now() <= 0) return;
-    const t = setInterval(() => setLeft(DEADLINE - Date.now()), 1000);
+    if (deadline - Date.now() <= 0) return;
+    const t = setInterval(() => setLeft(deadline - Date.now()), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [deadline]);
   return left;
 };
 
@@ -85,24 +102,25 @@ const Countdown = ({ left }: { left: number }) => {
 };
 
 // a registration button in the middle of the page, with the current price next to it
-const Act = ({ url, early }: { url: string; early: boolean }) => (
+const Act = ({ url, early, o }: { url: string; early: boolean; o: WorkshopOffer }) => (
   <div className="ws-act">
     <Register url={url} />
-    <small>{early ? `${P_EARLY} עד יום שני (אחר כך ${P_FULL})` : `מחיר ההרשמה: ${P_FULL}`}</small>
+    <small>{early ? `${o.earlyPrice} עד ${o.untilDay} (אחר כך ${P_FULL})` : `מחיר ההרשמה: ${P_FULL}`}</small>
   </div>
 );
 
-const Workshop = () => {
+// offer: the early-bird price, deadline and link of this page (/workshop uses the original one, /workshop-2 passes OFFER_WS2)
+const Workshop = ({ offer: o = OFFER_WS }: { offer?: WorkshopOffer } = {}) => {
   useLandingPage("ws", "סדנה עסקית למטפלים: איך להתפרנס מהמקצוע שאתם אוהבים | הכול בידיים");
   const { texts } = useWorkshop();
-  const left = useTimeLeft();
+  const left = useTimeLeft(o.deadline);
   const early = left > 0;
   // a link typed in Admin replaces the early-bird link only; after the deadline the 92 ₪ page is used
   // any click on a registration button = the start of a purchase (the payment itself happens on Grow, see /workshop/thanks)
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest("a.ws-cta")) trackPixel("InitiateCheckout", { value: early ? 64 : 92, currency: "ILS", content_name: "workshop-2026-12-29" });
+    if ((e.target as HTMLElement).closest("a.ws-cta")) trackPixel("InitiateCheckout", { value: early ? o.earlyValue : 92, currency: "ILS", content_name: "workshop-2026-12-29" });
   };
-  const url = early ? (safeUrl(texts.register_url) || REGISTER_URL) : REGISTER_URL_FULL;
+  const url = early ? (o.earlyUrl ?? (safeUrl(texts.register_url) || REGISTER_URL)) : REGISTER_URL_FULL;
 
   return (
     <div className="lp ws" onClick={onClick}>
@@ -119,8 +137,8 @@ const Workshop = () => {
             {early ? (
               <div className="ws-pricebox">
                 <p className="ws-pb-top">מחיר הרשמה מוקדמת לזמן מוגבל</p>
-                <p className="ws-pb-price"><strong>{P_EARLY}</strong><em>בלבד</em><s aria-label={`מחיר רגיל ${P_FULL}`}>{P_FULL}</s></p>
-                <p className="ws-pb-until">עד יום שני · חיסכון של כ־30%</p>
+                <p className="ws-pb-price"><strong>{o.earlyPrice}</strong><em>בלבד</em><s aria-label={`מחיר רגיל ${P_FULL}`}>{P_FULL}</s></p>
+                <p className="ws-pb-until">עד {o.untilDay} · חיסכון של {o.saving}</p>
                 <div className="ws-pb-clock">
                   <p className="ws-pb-ends">המחיר עולה בעוד:</p>
                   <Countdown left={left} />
@@ -149,7 +167,7 @@ const Workshop = () => {
           <li><CalendarDays size={22} /><span><b>יום שלישי, 29.12</b>סדנה פרונטלית</span></li>
           <li><Clock size={22} /><span><b>17:00 עד 21:30</b>4.5 שעות</span></li>
           <li><MapPin size={22} /><span><b>אל סירקולו, גבעת שמואל</b>אורנים 1, יש חניה באזור</span></li>
-          <li className="ws-price"><Tag size={22} />{early ? <span><b>{P_EARLY} בהרשמה מוקדמת</b>עד יום שני, אחר כך {P_FULL}</span> : <span><b>{P_FULL}</b>מחיר ההרשמה לסדנה</span>}</li>
+          <li className="ws-price"><Tag size={22} />{early ? <span><b>{o.earlyPrice} בהרשמה מוקדמת</b>עד {o.untilDay}, אחר כך {P_FULL}</span> : <span><b>{P_FULL}</b>מחיר ההרשמה לסדנה</span>}</li>
         </ul>
       </section>
 
@@ -203,7 +221,7 @@ const Workshop = () => {
             {QUESTIONS.map((q) => <li key={q}>{q}</li>)}
           </ul>
           <p className="ws-big ws-close">השקענו כל כך הרבה בללמוד את התחום שלנו. <b>אז למה לא להשקיע את הזמן להבין, אחת ולתמיד, איך מביאים את המטופלים שמתאימים לנו?</b></p>
-          <Act url={url} early={early} />
+          <Act url={url} early={early} o={o} />
         </div>
       </section>
 
@@ -225,7 +243,7 @@ const Workshop = () => {
             ))}
           </ol>
           <p className="ws-note">בלי מחשבים ובלי לרשום כל מילה: כל החומרים נשלחים אליכם אחרי הסדנה, כדי שתוכלו להקשיב.</p>
-          <Act url={url} early={early} />
+          <Act url={url} early={early} o={o} />
         </div>
       </section>
 
@@ -245,7 +263,7 @@ const Workshop = () => {
             <dt>מתי</dt><dd>יום שלישי 29.12, 17:00 עד 21:30</dd>
             <dt>איפה</dt><dd>מרכז כנסים וסדנאות אל סירקולו, אורנים 1, גבעת שמואל</dd>
             <dt>הגעה</dt><dd>יש חניה באזור, ותחבורה ציבורית מגיעה לאזור</dd>
-            <dt>מחיר</dt><dd>{early ? `${P_EARLY} עד יום שני, אחר כך ${P_FULL}` : P_FULL}</dd>
+            <dt>מחיר</dt><dd>{early ? `${o.earlyPrice} עד ${o.untilDay}, אחר כך ${P_FULL}` : P_FULL}</dd>
             <dt>חומרים</dt><dd>נשלחים אליכם מיד אחרי הסדנה</dd>
             <dt>שאלות</dt><dd><a href="mailto:hakolbayadaim@gmail.com" dir="ltr">hakolbayadaim@gmail.com</a></dd>
           </dl>
@@ -265,7 +283,7 @@ const Workshop = () => {
         <div className="ws-in ws-narrow">
           <h2>שנת 2027 יכולה להיראות אחרת. ההחלטה מתחילה ב־29.12.</h2>
           <p className="ws-endlead">יש לכם את הידע המקצועי. בואו נוסיף את הצד העסקי.</p>
-          <p className="ws-endprice">{early ? `הרשמה מוקדמת ב־${P_EARLY} עד יום שני.` : `ההרשמה לסדנה: ${P_FULL}.`}</p>
+          <p className="ws-endprice">{early ? `הרשמה מוקדמת ב־${o.earlyPrice} עד ${o.untilDay}.` : `ההרשמה לסדנה: ${P_FULL}.`}</p>
           <Register url={url} className="ws-cta-big" />
           <p className="ws-both">הסדנה מתאימה למטפלות ולמטפלים כאחד.</p>
           <p className="ws-updates">לא יכולים ב־29.12? <a href="/join?src=ws">השאירו פרטים ונעדכן אתכם על המשך הפעילות</a></p>
@@ -278,7 +296,7 @@ const Workshop = () => {
 
       {/* phone only: the price and the button stay in view while reading */}
       <aside className="ws-bar" aria-label="הרשמה מהירה">
-        <span className="ws-bar-price"><b>{early ? P_EARLY : P_FULL}</b><small>{early ? "עד יום שני" : "הרשמה לסדנה"}</small></span>
+        <span className="ws-bar-price"><b>{early ? o.earlyPrice : P_FULL}</b><small>{early ? `עד ${o.untilDay}` : "הרשמה לסדנה"}</small></span>
         <Register url={url} className="ws-cta-sm" />
       </aside>
     </div>

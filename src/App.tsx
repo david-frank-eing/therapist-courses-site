@@ -21,7 +21,7 @@ import Home from "./pages/Home";
 import Welcome from "./pages/Welcome";
 import Join from "./pages/Join";
 import Start from "./pages/Start";
-import Workshop from "./pages/Workshop";
+import Workshop, { OFFER_WS2 } from "./pages/Workshop";
 import WorkshopThanks from "./pages/WorkshopThanks";
 import BusinessAssistant from "./pages/BusinessAssistant";
 import Privacy from "./pages/Privacy";
@@ -52,6 +52,7 @@ function AppRoutes() {
     location.pathname === "/start" ||
     location.pathname === "/workshop" ||
     location.pathname === "/workshop/thanks" ||
+    location.pathname === "/workshop-2" ||
     location.pathname === "/assistant" ||
     location.pathname === "/privacy" ||
     location.pathname === "/terms" ||
@@ -86,6 +87,8 @@ function AppRoutes() {
       <Route path="/start" element={<Start />} />
       <Route path="/workshop" element={<Workshop />} />
       <Route path="/workshop/thanks" element={<WorkshopThanks />} />
+      {/* a copy of /workshop with its own early-bird offer: 59 ₪ until Thursday 24.12 (David, 20/12/2026); not in any menu */}
+      <Route path="/workshop-2" element={<Workshop offer={OFFER_WS2} />} />
       <Route path="/assistant" element={<BusinessAssistant />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
