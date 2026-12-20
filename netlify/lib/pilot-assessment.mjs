@@ -1,0 +1,171 @@
+// "מדד הקליניקה שלי" pilot (/pilot/assessment, 20/12/2026): what the two server functions share. Kept in Netlify Blobs,
+// not in the database, so the pilot needs no SQL.
+//
+// What is stored, where, for how long (the privacy text on the page and in /privacy says the same):
+//  - store "pilot-assessment-ops": one entry per report sent, under a random id the browser made, holding the status
+//    (sending / sent / failed / test_mode), the time, the number of tries and a one-way code of the address
+//    (so a retry cannot be redirected to another address). Deleted after 7 days. Plus short-lived rate-limit entries:
+//    one key per request, with a one-way code of the network address or of the email address, deleted after a day.
+//  - store "pilot-assessment-stats": aggregate counters only. Every count is its own tiny entry with a random name, so
+//    the counts of one participant cannot be put back together. No answers as a set, no email, no name, no report.
+//  - nothing about the participant is written to the logs: only codes and HTTP statuses.
+// Deploy previews and branch deploys use separate stores ("-preview"), so testing never touches the pilot's numbers.
+
+import { createHash, randomUUID } from 'node:crypto';
+import { getStore } from '@netlify/blobs';
+
+const blobStore = (name) => getStore({ name, consistency: 'strong' });
+let storeFactory = blobStore;
+export const setStoreFactory = (f) => { storeFactory = f || blobStore; };       // for the tests
+
+export const isProduction = (context) => {
+  const c = (context && context.deploy && context.deploy.context) || process.env.CONTEXT || '';
+  return c === 'production';
+};
+export const opsStore = (context) => storeFactory(isProduction(context) ? 'pilot-assessment-ops' : 'pilot-assessment-ops-preview');
+export const statsStore = (context) => storeFactory(isProduction(context) ? 'pilot-assessment-stats' : 'pilot-assessment-stats-preview');
+
+export const json = (status, obj) => new Response(JSON.stringify(obj), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
+});
+
+// what the participant is told
+export const ANSWERS = {
+  invite: [403, 'הקישור לשאלון אינו תקין. אפשר לבקש קישור חדש מדוד.'],
+  bad_request: [400, 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.'],
+  bad_email: [400, 'כתובת המייל לא נראית תקינה.'],
+  no_consent: [400, 'כדי לקבל את הדוח במייל צריך לאשר את הודעת הפרטיות.'],
+  missing_answers: [400, 'חסרות תשובות. חזרו לשאלון והשלימו את כל השאלות.'],
+  too_large: [413, 'הבקשה גדולה מדי.'],
+  forbidden: [403, 'הבקשה לא הגיעה מהאתר.'],
+  method: [405, 'שיטה לא נתמכת.'],
+  in_progress: [409, 'הדוח כבר בשליחה. נסו שוב בעוד דקה.'],
+  too_many_tries: [429, 'ניסינו לשלוח את הדוח כמה פעמים בלי הצלחה. הדוח נשאר כאן בדף, ואפשר להדפיס או לשמור אותו.'],
+  rate_limited: [429, 'נשלחו הרבה בקשות בזמן קצר. נסו שוב מאוחר יותר. הדוח נשאר כאן בדף.'],
+  email_unavailable: [503, 'שליחת המייל לא זמינה כרגע. הדוח נשאר כאן בדף, ואפשר לנסות שוב מאוחר יותר.'],
+  email_failed: [502, 'שליחת המייל לא הצליחה. הדוח נשאר כאן בדף, ואפשר לנסות שוב.'],
+  unauthorized: [401, 'צריך להתחבר כמנהל.'],
+  not_admin: [403, 'הנתונים זמינים למנהל האתר בלבד.'],
+  error: [500, 'משהו השתבש. נסו שוב בעוד רגע.'],
+};
+export const refuse = (code, extra = {}) => {
+  const [status, error] = ANSWERS[code] || ANSWERS.error;
+  return json(status, { ...extra, ok: false, code: ANSWERS[code] ? code : 'error', error });
+};
+
+// browsers always send Origin on a POST: it has to be the site (or preview) the function itself runs on
+export function sameOrigin(req) {
+  try { return new URL(req.headers.get('origin')).host === new URL(req.url).host; } catch { return false; }
+}
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+export const cleanEmail = (v) => {
+  const s = String(v == null ? '' : v).trim().toLowerCase();
+  return s.length <= 254 && EMAIL.test(s) && !s.includes('..') ? s : '';
+};
+
+const salt = () => process.env.PILOT_ASSESSMENT_SALT || process.env.SUPABASE_SERVICE_KEY || 'pilot-assessment';
+export const oneWay = (v) => createHash('sha256').update(salt() + '|' + String(v)).digest('hex').slice(0, 32);
+
+// comma-separated lists in the environment
+const list = (name) => String(process.env[name] || '').split(',').map(s => s.trim()).filter(Boolean);
+export const invites = () => list('PILOT_ASSESSMENT_INVITES');
+export const inviteOk = (code) => {
+  const all = invites();
+  return all.length === 0 || all.includes(String(code || '').trim());
+};
+// while this is set, the report is emailed only to these addresses (for testing before the pilot opens)
+export const allowlist = () => list('PILOT_ASSESSMENT_EMAIL_ALLOWLIST').map(s => s.toLowerCase());
+
+export const LIMITS = { ipPerHour: 10, emailPerDay: 3, allPerDay: 300, checksPerHour: 60, triesPerReport: 3 };
+const HOUR = 3600 * 1000, DAY = 24 * HOUR;
+
+// One key per request, under a prefix per subject and window; the request is refused when the window already holds the
+// limit. Entries of older windows are removed on the way. When the store cannot be reached the request goes on.
+export async function allowed(store, subjects, now = Date.now()) {
+  const mine = [];
+  try {
+    for (const { kind, id, limit, span } of subjects) {
+      const win = String(Math.floor(now / span));
+      const prefix = `rate/${kind}/${id}/`;
+      const key = `${prefix}${win}/${randomUUID()}`;
+      await store.set(key, '1');
+      mine.push(key);
+      const { blobs } = await store.list({ prefix });
+      const current = blobs.filter(b => b.key.startsWith(`${prefix}${win}/`));
+      await Promise.all(blobs.filter(b => !b.key.startsWith(`${prefix}${win}/`)).map(b => store.delete(b.key)));
+      if (current.length > limit) {
+        await Promise.all(mine.map(k => store.delete(k)));       // a refused request does not count
+        return false;
+      }
+    }
+    return true;
+  } catch (e) {
+    console.error('[pilot-assessment] rate limit unavailable:', e && e.name);
+    return true;
+  }
+}
+export const spans = { HOUR, DAY };
+
+// ---- aggregate statistics ----------------------------------------------------------------------------------------
+// One entry per count, with a random name. The admin view counts entries by prefix.
+
+export function completionKeys(m, answers, Q) {
+  const keys = ['done'];
+  const r = m.result;
+  // the overall score is the mean of 16 answers (0-4); kept as their sum, 0-64, so the mean is exact
+  keys.push(r.overall === null ? 'overall/na' : `overall/${Math.round(r.overall * 64 / 100)}`);
+  for (const s of r.scores) {
+    keys.push(s.score === null ? `dom/${s.key}/na` : `dom/${s.key}/${Math.round(s.score * 8 / 100)}`);
+    if (Number.isInteger(s.confidence)) keys.push(`conf/${s.key}/${s.confidence / 25}`);
+    if (s.score !== null && Math.abs(s.confidence - s.score) >= 30) keys.push(`gap/${s.key}`);
+  }
+  for (const s of r.strengths) keys.push(`strength/${s.key}`);
+  for (const s of r.priorities) keys.push(`priority/${s.key}`);
+  keys.push(r.dominant.length === 0 ? 'dominant/none' : r.dominant.length === 1 ? 'dominant/one' : 'dominant/two');
+  for (const k of r.dominant) keys.push(`style/${k}`);
+  for (const q of Q) {
+    if (q.section !== 'profile' || !(q.id in answers)) continue;
+    keys.push(`p/${q.id}/n`);
+    const v = answers[q.id];
+    for (const i of (Array.isArray(v) ? v : [v])) keys.push(`p/${q.id}/${i}`);
+  }
+  return keys;
+}
+
+export async function count(store, keys) {
+  const all = keys.map(k => `c/${k}/${randomUUID()}`);
+  for (let i = 0; i < all.length; i += 25) await Promise.all(all.slice(i, i + 25).map(k => store.set(k, '1')));
+}
+
+export async function counts(store) {
+  const { blobs } = await store.list({ prefix: 'c/' });
+  const out = {};
+  for (const b of blobs) {
+    const name = b.key.slice(2, b.key.lastIndexOf('/'));
+    out[name] = (out[name] || 0) + 1;
+  }
+  return out;
+}
+
+// ---- the report's send record --------------------------------------------------------------------------------------
+export const RECORD_DAYS = 7;
+export async function cleanup(store, now = Date.now()) {
+  try {
+    const { blobs } = await store.list({ prefix: 'sub/' });
+    for (const b of blobs) {
+      const rec = await store.get(b.key, { type: 'json' }).catch(() => null);
+      if (!rec || !rec.at || now - rec.at > RECORD_DAYS * DAY) await store.delete(b.key);
+    }
+    const rate = await store.list({ prefix: 'rate/' });
+    const old = rate.blobs.filter(b => {
+      const parts = b.key.split('/');                          // rate/kind/id/window/uuid
+      const span = parts[1] === 'ip' || parts[1] === 'check' ? HOUR : DAY;
+      return (Number(parts[3]) + 2) * span < now;
+    });
+    await Promise.all(old.map(b => store.delete(b.key)));
+  } catch (e) {
+    console.error('[pilot-assessment] cleanup failed:', e && e.name);
+  }
+}
