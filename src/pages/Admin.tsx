@@ -20,6 +20,7 @@ import { AssistantManager } from "@/components/admin/AssistantManager";
 import { AdResults } from "@/components/admin/AdResults";
 import { WorkshopManager } from "@/components/admin/WorkshopManager";
 import { SeoManager } from "@/components/admin/SeoManager";
+import { PilotAssessmentStats } from "@/components/admin/PilotAssessmentStats";
 import { Loader2, Plus, Pencil, Trash2, ShieldAlert } from "lucide-react";
 import { useConfirm } from "@/components/ConfirmDialog";
 
@@ -137,6 +138,7 @@ const Admin = () => {
             <TabsTrigger value="workshop">סדנה</TabsTrigger>
             <TabsTrigger value="seo">גוגל ותצוגת קישור</TabsTrigger>
             <TabsTrigger value="assistant">העוזר</TabsTrigger>
+            <TabsTrigger value="clinic-index">מדד הקליניקה</TabsTrigger>
             <TabsTrigger value="settings">הגדרות אתר</TabsTrigger>
           </TabsList>
 
@@ -240,6 +242,10 @@ const Admin = () => {
 
           <TabsContent value="ads">
             <AdResults />
+          </TabsContent>
+
+          <TabsContent value="clinic-index">
+            <PilotAssessmentStats />
           </TabsContent>
 
           <TabsContent value="assistant">
