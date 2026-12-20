@@ -13,6 +13,10 @@ import "@/components/landing/workshop.css";
 const REGISTER_URL = "https://pay.grow.link/Mjk2NQ~5efc25e23c8159bad45ecaa72e636feb-NDQ2MjgzOQ";   // 64 ₪
 const REGISTER_URL_FULL = "https://pay.grow.link/Mjk2NQ~d326013ae0335dcaa8a9e1ec8cf2bc4c-NDQ3MTY2NA";   // 92 ₪
 
+// "/workshop-2": an identical copy of this page whose every registration button goes to one other payment page in Grow
+// (link given by David on 20/12/2026). On that copy the link never changes: not by the Admin link and not after the deadline.
+export const REGISTER_URL_WS2 = "https://pay.grow.link/Mjk2NQ~e81d05ec034430dfda5655b1aa77b355-NDQ4NzA5Mg";
+
 // The early-bird price ends on the night between Monday 21.12 and Tuesday 22.12.2026 (23:59 on Monday), Israel time (UTC+2 in winter). After that moment the page shows the
 // regular price by itself and hides the countdown. After that moment the page also switches to the second payment link (92 ₪).
 const DEADLINE = new Date("2026-12-21T23:59:59+02:00").getTime();
@@ -92,7 +96,8 @@ const Act = ({ url, early }: { url: string; early: boolean }) => (
   </div>
 );
 
-const Workshop = () => {
+// fixedUrl: when given, every registration button uses it (the /workshop-2 copy); otherwise the usual links above
+const Workshop = ({ fixedUrl }: { fixedUrl?: string } = {}) => {
   useLandingPage("ws", "סדנה עסקית למטפלים: איך להתפרנס מהמקצוע שאתם אוהבים | הכול בידיים");
   const { texts } = useWorkshop();
   const left = useTimeLeft();
@@ -102,7 +107,7 @@ const Workshop = () => {
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("a.ws-cta")) trackPixel("InitiateCheckout", { value: early ? 64 : 92, currency: "ILS", content_name: "workshop-2026-12-29" });
   };
-  const url = early ? (safeUrl(texts.register_url) || REGISTER_URL) : REGISTER_URL_FULL;
+  const url = fixedUrl ?? (early ? (safeUrl(texts.register_url) || REGISTER_URL) : REGISTER_URL_FULL);
 
   return (
     <div className="lp ws" onClick={onClick}>
