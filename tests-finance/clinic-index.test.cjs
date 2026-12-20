@@ -240,3 +240,28 @@ test('the name in the email: letters only, so nothing a stranger types can becom
   assert.strictEqual(report.cleanName("O'Brien"), "O'Brien");
   for (const bad of ['http://evil.example', 'win $$$ at evil.com', '<b>x</b>', 'a'.repeat(31), 'בדיקה 123']) assert.strictEqual(report.cleanName(bad), '', bad);
 });
+
+test('"how to read the score": under the overall score on screen, in the email and in the text; the scores do not move', async () => {
+  const { content, report, flow, scoring } = await load();
+  const cases = [[0, 0], [1, 0], [2, 1], [3, 2], [4, 3]];          // all answers at v → overall 25v; 25 is still "טרם מבוסס"
+  for (const [v, tierIdx] of cases) {
+    const a = filled(content, { action: v });
+    const m = report.buildReport(a, '');
+    assert.strictEqual(m.overall.value, scoring.calculate(a).overall);
+    assert.strictEqual(m.scoreGuide.tierLine, flow.SCORE_GUIDE.byTier[tierIdx]);
+    const html = report.emailHtml(m), txt = report.textReport(m);
+    for (const out of [html, txt]) {
+      assert.ok(out.includes(flow.SCORE_GUIDE.title));
+      assert.ok(out.indexOf(flow.SCORE_GUIDE.title) < out.indexOf('החוזקות שלך'));
+    }
+    assert.ok(txt.includes(m.scoreGuide.tierLine) && txt.includes(flow.SCORE_GUIDE.general));
+  }
+  // 50-55% lands on the "more than half the way" line or the "base" line, never a failing word
+  const fifty = report.buildReport(filled(content, { action: 2, over: { q7: 3 } }), '');
+  assert.ok(fifty.overall.value > 50 && fifty.overall.value <= 55);
+  assert.strictEqual(fifty.scoreGuide.tierLine, flow.SCORE_GUIDE.byTier[2]);
+  assert.ok(!/נכשל|כישלון|חלש/.test(flow.SCORE_GUIDE.byTier.join(' ').replace('"נכשל"', '')));
+  const partial = report.buildReport(filled(content, { action: 3, over: { q11: 5 } }), '');
+  assert.strictEqual(partial.scoreGuide.tierLine, null);
+  assert.ok(report.textReport(partial).includes(flow.SCORE_GUIDE.general));
+});

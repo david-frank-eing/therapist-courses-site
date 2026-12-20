@@ -6,7 +6,7 @@
 
 import { styles } from './content.js';
 import { calculate, observation, tailored, tier, pct, hasGap } from './scoring.js';
-import { FIRST_STEP, CLOSING, ENDING_TITLE } from './flow.js';
+import { FIRST_STEP, CLOSING, ENDING_TITLE, SCORE_GUIDE } from './flow.js';
 
 export const BRAND = 'מדד הקליניקה שלי | הכול בידיים';
 export const EMAIL_SUBJECT = 'מדד הקליניקה שלי — הדוח האישי שלך';
@@ -28,6 +28,7 @@ export function buildReport(answers, name = '') {
     result: r,
     overall: r.overall === null ? null : { value: r.overall, text: pct(r.overall), tier: tier(r.overall) },
     assessedCount: r.assessed.length,
+    scoreGuide: { title: SCORE_GUIDE.title, general: SCORE_GUIDE.general, tierLine: r.overall === null ? null : SCORE_GUIDE.byTier[SCORE_GUIDE.tierIndex(r.overall)] },
     strengths: r.strengths.map(s => ({ key: s.key, name: s.name, score: s.score, text: pct(s.score) })),
     domains: r.scores.map(s => ({
       key: s.key, name: s.name, score: s.score,
@@ -56,6 +57,7 @@ export function textReport(m) {
   t += (m.overall === null
     ? 'תמונה חלקית: ' + m.assessedCount + ' מתוך 8 תחומים נמדדו במלואם. לא מוצג ציון כללי כדי למנוע הטעיה.'
     : 'מדד ההתנהלות הכללי: ' + m.overall.text + ' (' + m.overall.tier + ')') + '\n';
+  t += '\n' + m.scoreGuide.title + '\n' + (m.scoreGuide.tierLine ? m.scoreGuide.tierLine + '\n' : '') + m.scoreGuide.general + '\n';
   t += '\nהחוזקות שלך\n' + (m.strengths.length
     ? m.strengths.map(s => '• ' + s.name + ' — ' + s.text).join('\n')
     : 'התשובות משקפות הזדמנות לבניית הרגלים מקצועיים. אין משמעותן שאין לך חוזקות כמטפל או יכולת להתפתח.') + '\n';
@@ -101,6 +103,9 @@ export function emailHtml(m) {
   } else {
     h += `<div style="background:${C.soft};border-radius:12px;padding:12px 16px;margin:14px 0;">${esc('תמונה חלקית: ' + m.assessedCount + ' מתוך 8 תחומים נמדדו במלואם. לא מוצג ציון כולל משום שחלק מהשאלות לא היו רלוונטיות.')}</div>`;
   }
+  h += `<div style="border-right:4px solid ${C.orange};padding:4px 12px 2px;margin:0 0 8px;">`
+    + `<div style="font-weight:bold;color:${C.brown};margin-bottom:4px;">${esc(m.scoreGuide.title)}</div>`
+    + (m.scoreGuide.tierLine ? p(esc(m.scoreGuide.tierLine)) : '') + p(esc(m.scoreGuide.general), `font-size:14px;color:${C.muted};`) + '</div>';
   h += h2('החוזקות שלך');
   h += m.strengths.length
     ? p('התחומים הבולטים לפי ההתנהלות המדווחת:') + '<ul style="margin:0 0 10px;padding-right:20px;">' + m.strengths.map(s => `<li style="margin-bottom:4px;">${esc(s.name)} — ${esc(s.text)}</li>`).join('') + '</ul>'

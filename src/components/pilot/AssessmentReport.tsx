@@ -46,6 +46,12 @@ export const AssessmentReport = ({ m }: { m: Model }) => (
       </div>
     )}
 
+    <div className="mt-4 border-r-4 border-brand-orange pr-4 py-1">
+      <div className="font-bold text-primary">{m.scoreGuide.title}</div>
+      {m.scoreGuide.tierLine && <p className="mt-1">{m.scoreGuide.tierLine}</p>}
+      <p className="mt-1 text-sm text-muted-foreground">{m.scoreGuide.general}</p>
+    </div>
+
     <Section title="החוזקות שלך">
       {m.strengths.length ? (
         <>
