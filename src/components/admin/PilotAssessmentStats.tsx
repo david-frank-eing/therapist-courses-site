@@ -7,7 +7,8 @@ import { Loader2, RefreshCw } from "lucide-react";
 // Admin tab "מדד הקליניקה": the pilot's statistics (/pilot/assessment), written so a therapist reads them at a glance
 // (David, 21/12/2026: the first version, a table of terms, was not understandable). Counts and averages only; the server
 // (netlify/functions/pilot-assessment-stats.mjs) checks that the caller is the admin and hides small groups:
-// below minTotal completions only the totals, a count of 1-2 comes back as null ("פחות מ־3").
+// below minTotal completions only the totals, a count of 1-2 comes back as null, shown as "1–2" and never as the number
+// (David, 21/12/2026: a "פחות מ־3" in every row was confusing; those answers are now gathered in one line under each question).
 
 type Cell = number | null;
 interface Domain { key: string; name: string; measured: number; notMeasured: Cell; mean: number | null; confidenceMean: number | null; gaps: Cell; strength: Cell; direction: Cell }
@@ -30,7 +31,7 @@ const BANDS = [
 const band = (x: number) => BANDS.find((b) => x <= b.to) ?? BANDS[3];
 const pct = (x: number) => `${Math.round(x)}`;
 const people = (n: number) => (n === 1 ? "אדם אחד" : `${n} אנשים`);
-const few = (n: Cell) => (n === null ? "פחות מ־3" : people(n));
+const few = (n: Cell) => (n === null ? "1–2 אנשים" : people(n));
 
 // a horizontal bar, 0-100
 const Bar = ({ value, tone = "solid", label }: { value: number | null; tone?: "solid" | "light"; label: string }) => (
@@ -42,16 +43,28 @@ const Bar = ({ value, tone = "solid", label }: { value: number | null; tone?: "s
   </div>
 );
 
-// a count out of a total, as a bar; a hidden count ("פחות מ־3") gets no bar
-const CountBar = ({ count, of, label }: { count: Cell; of: number; label: string }) => (
-  <div className="grid grid-cols-[minmax(0,10rem)_1fr_auto] sm:grid-cols-[minmax(0,14rem)_1fr_auto] items-center gap-3 text-sm">
-    <span>{label}</span>
-    <div className="h-2.5 rounded-full bg-muted overflow-hidden">
-      {count !== null && of > 0 && <div className="h-full rounded-full bg-primary/70" style={{ width: `${count ? Math.max(2, (count / of) * 100) : 0}%` }} />}
+// counts out of a total, as bars: only the answers that 3 or more chose get a bar; the answers that one or two chose
+// (a hidden count) and those nobody chose are each gathered in one line underneath, so "1–2" is not repeated row after row
+const Counts = ({ items, of }: { items: { label: string; count: Cell }[]; of: number }) => {
+  const shown = items.filter((x) => x.count !== null && x.count > 0).sort((a, b) => b.count! - a.count!);
+  const few12 = items.filter((x) => x.count === null).map((x) => x.label);
+  const none = items.filter((x) => x.count === 0).map((x) => x.label);
+  return (
+    <div className="grid gap-1.5">
+      {shown.map((x) => (
+        <div key={x.label} className="grid grid-cols-[minmax(0,10rem)_1fr_auto] sm:grid-cols-[minmax(0,14rem)_1fr_auto] items-center gap-3 text-sm">
+          <span>{x.label}</span>
+          <div className="h-2.5 rounded-full bg-muted overflow-hidden">
+            {of > 0 && <div className="h-full rounded-full bg-primary/70" style={{ width: `${Math.max(2, Math.min(100, (x.count! / of) * 100))}%` }} />}
+          </div>
+          <span className="text-muted-foreground tabular-nums">{x.count}</span>
+        </div>
+      ))}
+      {few12.length > 0 && <p className="text-xs text-muted-foreground mt-1"><span className="text-foreground">בחרו אחד או שניים:</span> {few12.join(" · ")}</p>}
+      {none.length > 0 && <p className="text-xs text-muted-foreground"><span className="text-foreground">אף אחד לא בחר:</span> {none.join(" · ")}</p>}
     </div>
-    <span className="text-muted-foreground whitespace-nowrap">{count === null ? "פחות מ־3" : count}</span>
-  </div>
-);
+  );
+};
 
 const Section = ({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) => (
   <Card className="p-5">
@@ -102,7 +115,7 @@ export const PilotAssessmentStats = () => {
           <h2 className="font-bold text-xl">תמונה כללית של מי שמילא את השאלון</h2>
           <p className="text-muted-foreground text-sm mt-1">
             כאן רואים את כל המשתתפים יחד, בלי שמות: כמה הגיעו עד הסוף, באילו תחומים הם חזקים ובאילו הם צריכים חיזוק.
-            כדי לשמור על פרטיות, הגרפים מופיעים רק אחרי ש־{s.minTotal} אנשים לפחות סיימו, ומספר של אחד או שניים מוצג כ"פחות מ־3".
+            כדי לשמור על פרטיות, כשרק אחד או שניים בחרו משהו לא כתוב המספר המדויק אלא "1–2", כדי שלא יהיה אפשר לזהות מי זה.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={load} className="gap-1 shrink-0"><RefreshCw className="h-4 w-4" />רענון</Button>
@@ -123,9 +136,16 @@ export const PilotAssessmentStats = () => {
       </Section>
 
       {!s.detailed ? (
-        <Card className="p-6 text-muted-foreground">
-          הגרפים של התחומים והנטיות יופיעו אחרי ש־{s.minTotal} אנשים לפחות יסיימו את השאלון. עד אז, כדי שלא יהיה אפשר לזהות אף משתתף, מוצגים רק המספרים שלמעלה.
-          {s.completions > 0 && ` עד עכשיו סיימו ${s.completions}.`}
+        <Card className="p-5 grid gap-3">
+          <h3 className="font-bold text-lg">הגרפים של התחומים עוד לא פתוחים</h3>
+          <p className="text-sm text-muted-foreground max-w-3xl">
+            הם ייפתחו כש־{s.minTotal} אנשים יסיימו את השאלון, כדי שלא יהיה אפשר לזהות אף משתתף מתוך הממוצעים.
+          </p>
+          <div className="flex items-center gap-3">
+            <div className="h-3 flex-1 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (s.completions / s.minTotal) * 100)}%` }} /></div>
+            <span className="text-sm whitespace-nowrap">סיימו {s.completions} מתוך {s.minTotal}</span>
+          </div>
+          <p className="text-sm">{s.minTotal - s.completions === 1 ? "עוד אדם אחד שיסיים, והגרפים ייפתחו." : `עוד ${s.minTotal - s.completions} אנשים שיסיימו, והגרפים ייפתחו.`}</p>
         </Card>
       ) : (
         <>
@@ -208,9 +228,7 @@ export const PilotAssessmentStats = () => {
 
           {s.tendencies && (
             <Section title="נטיות התנהלות" intro="בדוח כל משתתף מקבל עד שתי נטיות שמתארות איך הוא נוטה לפעול. כאן רואים כמה אנשים קיבלו כל נטייה.">
-              <div className="grid gap-2">
-                {s.tendencies.byStyle.map((x) => <CountBar key={x.key} label={x.name} count={x.count} of={s.completions} />)}
-              </div>
+              <Counts items={s.tendencies.byStyle.map((x) => ({ label: x.name, count: x.count }))} of={s.completions} />
               <p className="text-sm text-muted-foreground mt-3">
                 נטייה אחת בולטת: {few(s.tendencies.one)} · שתי נטיות: {few(s.tendencies.two)} · בלי נטייה בולטת: {few(s.tendencies.none)}
               </p>
@@ -218,15 +236,13 @@ export const PilotAssessmentStats = () => {
           )}
 
           {s.profile && (
-            <Section title="מי המשתתפים" intro="התשובות לשאלות ההיכרות שבתחילת השאלון. המספר הוא כמה אנשים בחרו כל תשובה.">
+            <Section title="מי המשתתפים" intro="התשובות לשאלות ההיכרות שבתחילת השאלון. המספר ליד כל פס הוא כמה אנשים בחרו בתשובה הזאת.">
               <div className="grid gap-6 md:grid-cols-2">
                 {s.profile.map((p) => (
                   <div key={p.id}>
                     <div className="font-semibold text-sm">{p.title}</div>
                     <div className="text-xs text-muted-foreground mb-2">ענו: {few(p.answered)}{p.multi ? " · אפשר היה לבחור כמה תשובות" : ""}</div>
-                    <div className="grid gap-1.5">
-                      {p.options.map((o, i) => <CountBar key={i} label={o.label} count={o.count} of={p.answered ?? 0} />)}
-                    </div>
+                    <Counts items={p.options} of={p.answered ?? 0} />
                   </div>
                 ))}
               </div>
