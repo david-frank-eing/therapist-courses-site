@@ -52,6 +52,37 @@ export function feedbackLines(answers) {
   return lines;
 }
 
+// the admin's summary of all the feedback answers (21/12/2026): for each question, in order,
+//   scale: how many answered, the average and how many gave each value
+//   choice: how many chose each option (and, under "action", what they wrote they did or plan)
+//   text: every answer with the person's name and whether they agreed to be quoted without a name
+// entries: [{ name, at, answers }] from the participants list, the admin's own view (names are shown there anyway).
+export function summarizeFeedback(entries) {
+  const filled = entries.filter((e) => e && e.answers && typeof e.answers === 'object');
+  const quoteOk = (e) => e.answers.quote === 0;
+  return {
+    total: filled.length,
+    questions: FEEDBACK_Q.map((q) => {
+      const with_ = filled.filter((e) => q.id in e.answers);
+      if (q.kind === 'scale') {
+        const values = with_.map((e) => e.answers[q.id]).filter((v) => Number.isInteger(v));
+        const dist = [];
+        for (let v = q.min; v <= q.max; v++) dist.push({ value: v, count: values.filter((x) => x === v).length });
+        return { id: q.id, kind: q.kind, title: q.title, min: q.min, max: q.max, answered: values.length,
+          mean: values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length * 10) / 10 : null, dist };
+      }
+      if (q.kind === 'choice') {
+        const out = { id: q.id, kind: q.kind, title: q.title, answered: with_.length,
+          options: q.options.map((label, i) => ({ label, count: with_.filter((e) => e.answers[q.id] === i).length })) };
+        if (q.with) out.notes = filled.filter((e) => e.answers[q.with.id]).map((e) => ({ name: e.name, at: e.at, text: e.answers[q.with.id], quote: quoteOk(e) }));
+        return out;
+      }
+      return { id: q.id, kind: q.kind, title: q.title, answered: with_.length,
+        texts: with_.map((e) => ({ name: e.name, at: e.at, text: String(e.answers[q.id]), quote: quoteOk(e) })) };
+    }),
+  };
+}
+
 // ---- the emails ------------------------------------------------------------------------------------------------
 export const BRAND = 'הכול בידיים · מדד הקליניקה שלי';
 export const SIGNATURE = 'דוד פרנק · הכול בידיים';

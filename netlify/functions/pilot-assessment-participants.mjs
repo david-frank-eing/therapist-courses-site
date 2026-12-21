@@ -56,6 +56,7 @@ export async function list(store, now = Date.now()) {
       feedbackMail: rec.feedbackMail || null, feedbackMailAt: rec.feedbackMailAt || null,
       reminderMail: rec.reminderMail || null, reminderMailAt: rec.reminderMailAt || null,
       feedbackAt: rec.feedbackAt || null, feedback: rec.feedback ? feedbackLines(rec.feedback) : [],
+      answers: rec.feedback || null,   // the raw answers, for the summary of all the feedback (summarizeFeedback)
     });
   }
   out.sort((a, b) => String(b.registeredAt).localeCompare(String(a.registeredAt)));

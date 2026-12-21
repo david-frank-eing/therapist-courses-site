@@ -22,6 +22,7 @@ import { WorkshopManager } from "@/components/admin/WorkshopManager";
 import { SeoManager } from "@/components/admin/SeoManager";
 import { PilotAssessmentStats } from "@/components/admin/PilotAssessmentStats";
 import { PilotParticipants } from "@/components/admin/PilotParticipants";
+import { PilotFeedbackAnswers } from "@/components/admin/PilotFeedbackAnswers";
 import { Loader2, Plus, Pencil, Trash2, ShieldAlert } from "lucide-react";
 import { useConfirm } from "@/components/ConfirmDialog";
 
@@ -247,6 +248,7 @@ const Admin = () => {
 
           <TabsContent value="clinic-index" className="grid gap-6">
             <PilotParticipants />
+            <PilotFeedbackAnswers />
             <PilotAssessmentStats />
           </TabsContent>
 
