@@ -25,3 +25,62 @@ export function applySeo(html, row) {
   if (ogDescription) out = out.replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, () => `<meta property="og:description" content="${esc(ogDescription)}" />`);
   return out;
 }
+
+// ---- "מדד הקליניקה שלי" pilot (21/12/2026) ------------------------------------------------------------------------
+// The pilot's pages (/pilot/...) get their own link preview, fixed here and not from site_seo, so a shared link shows
+// the questionnaire and nothing about the workshop. The image is the site's logo, not the workshop picture.
+export const PILOT_SEO = {
+  "/pilot/assessment": {
+    title: "מדד הקליניקה שלי | הכול בידיים",
+    description: "שאלון הערכה עצמית למטפלים עצמאיים: מה כבר עובד בקליניקה שלך, מה אפשר לחזק, ודוח אישי במייל. פיילוט פרטי.",
+    og_title: "מדד הקליניקה שלי",
+    og_description: "שאלון הערכה עצמית למטפלים עצמאיים, כ־10 עד 12 דקות, ודוח אישי במייל. פיילוט פרטי מבית הכול בידיים.",
+  },
+  "/pilot/feedback": {
+    title: "שאלון משוב | מדד הקליניקה שלי",
+    description: "שאלון משוב קצר על מדד הקליניקה שלי, כ־3 דקות.",
+    og_title: "שאלון משוב: מדד הקליניקה שלי",
+    og_description: "שאלון משוב קצר על השאלון והדוח, כ־3 דקות. פיילוט פרטי מבית הכול בידיים.",
+  },
+};
+export const pilotPage = (pathname) => {
+  const p = String(pathname || "").replace(/\/+$/, "");
+  return PILOT_SEO[p] ? p : p.startsWith("/pilot/") ? "/pilot/assessment" : null;
+};
+
+// "/workshop-2" (21/12/2026, David asked): its preview matches its own offer, 59 ₪ until Thursday 24.12.2026 at 23:59
+// Israel time, with the workshop picture where the price reads 59. After that the page shows 92 ₪, so the preview says
+// 92 ₪ and shows the logo (the picture says "early bird"). The date 29.12 is the workshop's own.
+export const WS2_DEADLINE = Date.parse("2026-12-24T23:59:59+02:00");
+export const WS2_SEO = {
+  early: { og_description: "סדנה פרונטלית למטפלים עצמאיים · 29.12.26 · 59 ₪ בהרשמה מוקדמת עד יום חמישי 24.12. מבית הכול בידיים." },
+  late: { og_description: "סדנה פרונטלית למטפלים עצמאיים · 29.12.26 · 92 ₪. מבית הכול בידיים." },
+};
+
+// The fixed preview of a page, or null where site_seo decides: texts, and the picture with its size.
+export function fixedSeo(pathname, origin, now = Date.now()) {
+  const base = String(origin || "").replace(/\/+$/, "");
+  const logo = { url: base + "/logo.png", w: 323, h: 276, card: "summary" };
+  const p = String(pathname || "").replace(/\/+$/, "");
+  if (p === "/workshop-2") {
+    return now <= WS2_DEADLINE
+      ? { texts: WS2_SEO.early, image: { url: base + "/og-image-workshop-2.png", w: 1200, h: 630, card: "summary_large_image" } }
+      : { texts: WS2_SEO.late, image: logo };
+  }
+  const page = pilotPage(p);
+  return page ? { texts: PILOT_SEO[page], image: logo } : null;
+}
+
+export function applyFixedSeo(html, pathname, origin, now = Date.now()) {
+  const seo = fixedSeo(pathname, origin, now);
+  if (!seo || typeof html !== "string") return html;
+  let out = applySeo(html, seo.texts);
+  const img = esc(seo.image.url);
+  out = out.replace(/<meta property="og:image" content="[^"]*"\s*\/?>/, () => `<meta property="og:image" content="${img}" />`);
+  out = out.replace(/<meta property="og:image:width" content="[^"]*"\s*\/?>/, () => `<meta property="og:image:width" content="${seo.image.w}" />`);
+  out = out.replace(/<meta property="og:image:height" content="[^"]*"\s*\/?>/, () => `<meta property="og:image:height" content="${seo.image.h}" />`);
+  out = out.replace(/<meta name="twitter:card" content="[^"]*"\s*\/?>/, () => `<meta name="twitter:card" content="${seo.image.card}" />`);
+  out = out.replace(/<meta name="twitter:image" content="[^"]*"\s*\/?>/, () => `<meta name="twitter:image" content="${img}" />`);
+  return out;
+}
+export const applyPilotSeo = (html, pathname, origin) => (pilotPage(pathname) ? applyFixedSeo(html, pathname, origin) : html);
