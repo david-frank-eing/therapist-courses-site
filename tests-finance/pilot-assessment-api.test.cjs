@@ -444,6 +444,8 @@ test('the participants list: admin only, checked on the server; feedback answers
   assert.ok(!JSON.stringify(b).includes(tokens['noa@example.com']), 'the personal links are not sent to the page');
   const noa = b.participants.find(p => p.email === 'noa@example.com');
   assert.deepStrictEqual(noa.feedback, [{ q: 'אפשר לצטט את דבריך בלי שם?', a: 'כן' }]);
+  assert.deepStrictEqual(noa.answers, { quote: 0 }, 'the raw answers too, for the summary of all the feedback');
+  assert.strictEqual(b.participants.find(p => p.email === 'dan@example.org').answers, null);
   const dan = b.participants.find(p => p.email === 'dan@example.org');
   const danToken = tokens['dan@example.org'];
   assert.strictEqual((await call('user', 'DELETE', { id: dan.id })).status, 403);
@@ -495,4 +497,28 @@ test('the key and the server code never reach the page bundle; the page is out o
   assert.match(read('src/App.tsx'), /path="\/pilot\/feedback"/);
   assert.match(read('src/App.tsx'), /location\.pathname === "\/pilot\/feedback"/, 'the feedback page is open in maintenance mode too');
   assert.match(read('netlify.toml'), /\[functions\."pilot-assessment-followups"\]\s*schedule = "\*\/15 \* \* \* \*"/);
+});
+
+test('the summary of all the feedback answers, by question, for the admin', async () => {
+  const { feedback } = await load();
+  const e = (name, answers) => ({ name, at: '2026-12-21T12:00:00Z', answers });
+  const s = feedback.summarizeFeedback([
+    e('נועה', { fit: 4, clear: 5, useful: 1, action: 1, actionWhat: 'דף נחיתה', recommend: 9, improve: 'יותר דוגמאות', quote: 0 }),
+    e('דן', { fit: 2, length: 2, recommend: 6, improve: 'קצר יותר', quote: 1 }),
+    { name: 'בלי משוב', at: null, answers: null },
+  ]);
+  assert.strictEqual(s.total, 2);
+  assert.deepStrictEqual(s.questions.map(q => q.id), feedback.FEEDBACK_Q.map(q => q.id));
+  const q = (id) => s.questions.find(x => x.id === id);
+  assert.strictEqual(q('fit').mean, 3);
+  assert.strictEqual(q('fit').answered, 2);
+  assert.deepStrictEqual(q('fit').dist.map(d => d.count), [0, 1, 0, 1, 0]);
+  assert.strictEqual(q('recommend').mean, 7.5);
+  assert.strictEqual(q('recommend').dist.length, 11);
+  assert.strictEqual(q('clear').answered, 1);
+  assert.deepStrictEqual(q('length').options.map(o => o.count), [0, 0, 1]);
+  assert.deepStrictEqual(q('action').notes, [{ name: 'נועה', at: '2026-12-21T12:00:00Z', text: 'דף נחיתה', quote: true }]);
+  assert.deepStrictEqual(q('improve').texts.map(t => [t.name, t.text, t.quote]), [['נועה', 'יותר דוגמאות', true], ['דן', 'קצר יותר', false]]);
+  assert.strictEqual(q('surprise').answered, 0);
+  assert.strictEqual(feedback.summarizeFeedback([]).total, 0);
 });
