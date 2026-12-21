@@ -14,6 +14,10 @@
 [functions."assistant-cleanup"]
   schedule = "30 3 * * *"
 
+# Scheduled function: "מדד הקליניקה שלי" pilot, the feedback email the same day as the report and one reminder a day later
+[functions."pilot-assessment-followups"]
+  schedule = "*/15 * * * *"
+
 [dev]
   command = "npm run dev"
   targetPort = 8080

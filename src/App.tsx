@@ -31,6 +31,7 @@ import MyCourses from "./pages/MyCourses";
 import Account from "./pages/Account";
 import ComingSoon from "./pages/ComingSoon";
 import PilotAssessment from "./pages/PilotAssessment";
+import PilotFeedback from "./pages/PilotFeedback";
 import NotFound from "./pages/NotFound";
 import { AreaNamesToggle } from "@/components/AreaNamesToggle";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
@@ -58,6 +59,7 @@ function AppRoutes() {
     location.pathname === "/terms" ||
     location.pathname === "/accessibility" ||
     location.pathname === "/pilot/assessment" ||
+    location.pathname === "/pilot/feedback" ||
     location.pathname.startsWith("/book/");
 
   if (MAINTENANCE_MODE && isLoading && !isPublicRoute) {
@@ -100,6 +102,7 @@ function AppRoutes() {
       <Route path="/account" element={<Account />} />
       {/* "מדד הקליניקה שלי" pilot: not in any menu, link sent to participants directly */}
       <Route path="/pilot/assessment" element={<PilotAssessment />} />
+      <Route path="/pilot/feedback" element={<PilotFeedback />} />
       {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
       <Route path="*" element={<NotFound />} />
     </Routes>

@@ -1,10 +1,12 @@
 // /api/pilot/assessment/participants: the participants list of the "מדד הקליניקה שלי" pilot (21/12/2026), for the
 // site's admin only (ADMIN_EMAIL, checked here on the server).
 // GET                      → every participant who filled the entry form: name, email, consents, sign-up time, whether
-//                            they finished and what happened to the report email. No answers and no report.
+//                            they finished, what happened to each email, and their feedback answers. No questionnaire
+//                            answers and no report.
 // DELETE { id }            → removes one participant (for a request to be deleted).
 // Records older than KEEP_DAYS are deleted on the way, as the privacy policy says.
-import { json, refuse, sameOrigin, participantsStore, isAdmin } from '../lib/pilot-assessment.mjs';
+import { json, refuse, sameOrigin, participantsStore, isAdmin, tokenKey } from '../lib/pilot-assessment.mjs';
+import { feedbackLines } from '../../src/clinic-index/feedback.js';
 
 export const config = { path: '/api/pilot/assessment/participants' };
 export const KEEP_DAYS = 365;
@@ -24,6 +26,7 @@ export default async function handler(req, context) {
       const rec = await store.get(`p/${id}`, { type: 'json' }).catch(() => null);
       if (!rec) return refuse('not_found');
       await store.delete(`p/${id}`);
+      if (rec.token) await store.delete(tokenKey(rec.token)).catch(() => {});
       return json(200, { ok: true });
     }
     return json(200, { ok: true, participants: await list(store) });
@@ -39,12 +42,20 @@ export async function list(store, now = Date.now()) {
   for (const b of blobs) {
     const rec = await store.get(b.key, { type: 'json' }).catch(() => null);
     if (!rec) continue;
-    if (rec.registeredAt && now - Date.parse(rec.registeredAt) > KEEP_DAYS * 864e5) { await store.delete(b.key).catch(() => {}); continue; }
+    if (rec.registeredAt && now - Date.parse(rec.registeredAt) > KEEP_DAYS * 864e5) {
+      await store.delete(b.key).catch(() => {});
+      if (rec.token) await store.delete(tokenKey(rec.token)).catch(() => {});
+      continue;
+    }
     out.push({
       id: b.key.slice(2),
       name: rec.name || '', email: rec.email || '',
       registeredAt: rec.registeredAt || null, consentAt: rec.consentAt || null, consentVersion: rec.consentVersion || null,
       completedAt: rec.completedAt || null, report: rec.report || null,
+      linkMail: rec.linkMail || null,
+      feedbackMail: rec.feedbackMail || null, feedbackMailAt: rec.feedbackMailAt || null,
+      reminderMail: rec.reminderMail || null, reminderMailAt: rec.reminderMailAt || null,
+      feedbackAt: rec.feedbackAt || null, feedback: rec.feedback ? feedbackLines(rec.feedback) : [],
     });
   }
   out.sort((a, b) => String(b.registeredAt).localeCompare(String(a.registeredAt)));
