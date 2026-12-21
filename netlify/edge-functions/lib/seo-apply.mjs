@@ -80,8 +80,74 @@ export function fixedSeo(pathname, origin, now = Date.now()) {
       ? { texts: WS2_SEO.early, image: { url: base + "/og-image-workshop-2.png", w: 1200, h: 630, card: "summary_large_image" } }
       : { texts: WS2_SEO.late, image: logo };
   }
+  if (p === "/board" || p === "/board/mine") return { texts: BOARD_SEO, image: logo };
   const page = pilotPage(p);
   return page ? { texts: PILOT_SEO[page], image: logo } : null;
+}
+
+// ---- the bulletin board (21/12/2026) ---------------------------------------------------------------------------------
+// "/board" has its own preview (not the workshop's). A listing's page "/board/<id>" shows the listing itself: its title,
+// price and city, the start of its text, and its picture (or the logo). The edge function reads the listing with the
+// public key, so only a listing that is on the board now is ever found.
+export const BOARD_SEO = {
+  title: "לוח מודעות למטפלים | הכול בידיים",
+  description: "השכרת חדרי טיפול, דרושים, סדנאות וציוד למטפלים. הפרסום בחינם, וכל מודעה עוברת בדיקה לפני שהיא עולה.",
+  og_title: "לוח מודעות למטפלים | הכול בידיים",
+  og_description: "השכרת חדרי טיפול, דרושים, סדנאות וציוד למטפלים. הפרסום בחינם.",
+};
+
+const LISTING_PATH = /^\/board\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+export const boardListingId = (pathname) => {
+  const m = LISTING_PATH.exec(String(pathname || ""));
+  return m ? m[1].toLowerCase() : null;
+};
+
+// the preview texts of one listing
+export function listingSeo(listing) {
+  const title = clean(listing && listing.title);
+  if (!title) return null;
+  const facts = [clean(listing.price), clean(listing.city)].filter(Boolean).join(" · ");
+  const text = clean(listing.description);
+  const short = text.length > 150 ? text.slice(0, 147).replace(/\s+\S*$/, "") + "..." : text;
+  const desc = [facts, short].filter(Boolean).join(" · ");
+  return {
+    title: `${title} | לוח המודעות של הכול בידיים`,
+    description: desc,
+    og_title: title,
+    og_description: [facts, "לוח המודעות של הכול בידיים"].filter(Boolean).join(" · "),
+  };
+}
+
+// the listing's picture in the public bucket, or the logo
+export function listingImage(listing, origin, supabaseUrl) {
+  const base = String(origin || "").replace(/\/+$/, "");
+  const path = String((listing && listing.image_path) || "");
+  const sb = String(supabaseUrl || "").replace(/\/+$/, "");
+  if (path && sb && /^[A-Za-z0-9/_.-]+$/.test(path) && !path.includes("..")) {
+    return { url: `${sb}/storage/v1/object/public/listing-images/${path}`, w: null, h: null, card: "summary_large_image" };
+  }
+  return { url: base + "/logo.png", w: 323, h: 276, card: "summary" };
+}
+
+export function applyListingSeo(html, listing, origin, supabaseUrl) {
+  const texts = listingSeo(listing);
+  if (!texts || typeof html !== "string") return html;
+  return applyImage(applySeo(html, texts), listingImage(listing, origin, supabaseUrl));
+}
+
+// the picture tags; a picture of unknown size drops the width and height tags
+function applyImage(html, image) {
+  const img = esc(image.url);
+  let out = html.replace(/<meta property="og:image" content="[^"]*"\s*\/?>/, () => `<meta property="og:image" content="${img}" />`);
+  if (image.w && image.h) {
+    out = out.replace(/<meta property="og:image:width" content="[^"]*"\s*\/?>/, () => `<meta property="og:image:width" content="${image.w}" />`);
+    out = out.replace(/<meta property="og:image:height" content="[^"]*"\s*\/?>/, () => `<meta property="og:image:height" content="${image.h}" />`);
+  } else {
+    out = out.replace(/<meta property="og:image:(width|height)" content="[^"]*"\s*\/?>\s*/g, "");
+  }
+  out = out.replace(/<meta name="twitter:card" content="[^"]*"\s*\/?>/, () => `<meta name="twitter:card" content="${image.card}" />`);
+  out = out.replace(/<meta name="twitter:image" content="[^"]*"\s*\/?>/, () => `<meta name="twitter:image" content="${img}" />`);
+  return out;
 }
 
 export function applyFixedSeo(html, pathname, origin, now = Date.now()) {

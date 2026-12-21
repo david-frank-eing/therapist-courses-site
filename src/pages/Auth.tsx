@@ -34,7 +34,12 @@ const Auth = () => {
 
   const { user, signIn, signUp, resetPassword } = useAuth();
   const navigate = useNavigate();
-  const redirectTo = searchParams.get("redirect") || "/home";
+  // only a path on this site: "?redirect=https://other.site" or "//other.site" falls back to /home
+  const asked = searchParams.get("redirect") || "";
+  const redirectTo = /^\/(?![\/\\])/.test(asked) ? asked : "/home";
+  // coming from the bulletin board (21/12/2026): the page speaks about the board and leads back to it
+  const fromBoard = redirectTo.startsWith("/board");
+  const [confirmSentTo, setConfirmSentTo] = useState("");
   const { toast } = useToast();
 
   useEffect(() => {
@@ -104,7 +109,7 @@ const Auth = () => {
           window.location.href = redirectTo;
         }
       } else {
-        const { error } = await signUp(email, password, fullName);
+        const { error, needsConfirm } = await signUp(email, password, fullName, redirectTo);
         if (error) {
           if (error.message.includes("User already registered")) {
             toast({
@@ -116,8 +121,13 @@ const Auth = () => {
             toast({ title: "לא הצלחנו", description: authErrorHe(error), variant: "destructive" });
           }
         } else {
-          toast({ title: "נרשמת בהצלחה!", description: "ברוכים הבאים למרחב למטפלים" });
-          window.location.href = redirectTo;
+          if (needsConfirm) {
+            // the account waits for the email to be confirmed; the link in it leads back to redirectTo
+            setConfirmSentTo(email);
+          } else {
+            toast({ title: "נרשמת בהצלחה!", description: "ברוכים הבאים למרחב למטפלים" });
+            window.location.href = redirectTo;
+          }
         }
       }
     } catch (error) {
@@ -140,17 +150,50 @@ const Auth = () => {
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <a href="/" className="inline-flex items-center gap-2 mb-4">
+          <a href={fromBoard ? "/board" : "/"} className="inline-flex items-center gap-2 mb-4">
             <img src="/logo.png" alt="הכול בידיים - מרכז מידע למטפלים במגע" className="h-24 w-auto" />
           </a>
-          <h1 className="text-2xl font-bold text-foreground">מרחב למטפלים</h1>
-          <p className="text-muted-foreground mt-2">הצד העסקי של הקליניקה</p>
+          {fromBoard ? (
+            <>
+              <h1 className="text-2xl font-bold text-foreground">לוח מודעות למטפלים</h1>
+              <p className="text-muted-foreground mt-2">ההרשמה והפרסום בחינם. אחרי ההרשמה חוזרים ישר ללוח.</p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold text-foreground">מרחב למטפלים</h1>
+              <p className="text-muted-foreground mt-2">הצד העסקי של הקליניקה</p>
+            </>
+          )}
         </div>
+
+        {confirmSentTo ? (
+          <Card className="shadow-card">
+            <CardHeader className="text-center">
+              <CardTitle>כמעט סיימנו</CardTitle>
+              <CardDescription>
+                שלחנו מייל אל <span dir="ltr">{confirmSentTo}</span>. לחיצה על הקישור שבו מאשרת את הכתובת
+                {fromBoard ? " ומחזירה אותך ישר לטופס המודעה." : " ומכניסה אותך לחשבון."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="text-center text-sm text-muted-foreground space-y-3">
+              <p>המייל לא הגיע תוך כמה דקות? כדאי לבדוק בתיקיית הספאם.</p>
+              <button type="button" className="text-primary hover:underline" onClick={() => { setConfirmSentTo(""); switchMode("login"); }}>
+                כבר אישרתי, להתחברות
+              </button>
+            </CardContent>
+          </Card>
+        ) : (
 
         <Card className="shadow-card">
           <CardHeader className="text-center">
             <CardTitle>{titles[mode].title}</CardTitle>
-            <CardDescription>{titles[mode].description}</CardDescription>
+            <CardDescription>
+              {fromBoard && mode === "signup"
+                ? "צרו חשבון כדי לפרסם מודעה בלוח"
+                : fromBoard && mode === "login"
+                  ? "התחברו כדי לפרסם ולנהל את המודעות שלכם"
+                  : titles[mode].description}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -275,6 +318,7 @@ const Auth = () => {
             </div>
           </CardContent>
         </Card>
+        )}
       </div>
     </div>
   );

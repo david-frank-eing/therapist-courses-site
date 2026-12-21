@@ -11,6 +11,7 @@ import Courses from "./pages/Courses";
 import CoursePage from "./pages/CoursePage";
 import Board from "./pages/Board";
 import ListingPage from "./pages/ListingPage";
+import MyListings from "./pages/MyListings";
 import CRM from "./pages/CRM";
 import ClientDetail from "./pages/ClientDetail";
 import Admin from "./pages/Admin";
@@ -60,6 +61,10 @@ function AppRoutes() {
     location.pathname === "/accessibility" ||
     location.pathname === "/pilot/assessment" ||
     location.pathname === "/pilot/feedback" ||
+    // the bulletin board, open to everyone since 21/12/2026 (its pages have their own header, with no link to the
+    // closed parts of the site)
+    location.pathname === "/board" ||
+    location.pathname.startsWith("/board/") ||
     location.pathname.startsWith("/book/");
 
   if (MAINTENANCE_MODE && isLoading && !isPublicRoute) {
@@ -78,6 +83,7 @@ function AppRoutes() {
       <Route path="/courses" element={<Courses />} />
       <Route path="/course/:id" element={<CoursePage />} />
       <Route path="/board" element={<Board />} />
+      <Route path="/board/mine" element={<MyListings />} />
       <Route path="/board/:id" element={<ListingPage />} />
       <Route path="/crm" element={<CRM />} />
       <Route path="/crm/:id" element={<ClientDetail />} />

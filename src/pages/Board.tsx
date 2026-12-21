@@ -1,55 +1,40 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import type { Database, ListingCategory } from "@/integrations/supabase/types";
+import type { ListingCategory } from "@/integrations/supabase/types";
 import { useAuth } from "@/contexts/AuthContext";
-import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
+import { BoardLayout } from "@/components/board/BoardLayout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { ListingFormDialog } from "@/components/board/ListingFormDialog";
 import { LISTING_CATEGORY_OPTIONS, LISTING_CATEGORY_LABELS } from "@/lib/constants";
-import { Loader2, Plus, MapPin, Tag, ImageIcon } from "lucide-react";
+import { Loader2, MapPin, Tag, ImageIcon, Search } from "lucide-react";
 import { fetchAll } from "@/lib/fetchAll";
+import { PUBLIC_COLS, imageUrl, authLink, type PublicListing } from "@/lib/board";
 
-type Listing = Database["public"]["Tables"]["listings"]["Row"];
-// Public list never reads contact columns (hidden from anon at the DB level)
-type PublicListing = Pick<
-  Listing,
-  | "id"
-  | "user_id"
-  | "title"
-  | "description"
-  | "category"
-  | "price"
-  | "city"
-  | "image_path"
-  | "is_active"
-  | "created_at"
->;
-
-const BUCKET = "listing-images";
-const PUBLIC_COLS =
-  "id,user_id,title,description,category,price,city,image_path,is_active,created_at";
-
-export const imageUrl = (path: string | null): string | null =>
-  path ? supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl : null;
+// "/board": the public bulletin board (open to everyone since 21/12/2026, see App.tsx). Only approved listings that
+// have not ended are shown; the database keeps the rest from visitors anyway.
 
 const PAGE = 24;
 
 const Board = () => {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [listings, setListings] = useState<PublicListing[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [category, setCategory] = useState<ListingCategory | "all">("all");
+  const [query, setQuery] = useState("");
   const [formOpen, setFormOpen] = useState(false);
 
   const fetchListings = async () => {
     setIsLoading(true);
+    const now = new Date().toISOString();
     // past 1000 listings a single request is cut off, so read in pages
     const { data, error } = await fetchAll<PublicListing>((from, to) =>
-      supabase.from("listings").select(PUBLIC_COLS).eq("is_active", true)
+      supabase.from("listings").select(PUBLIC_COLS).eq("is_active", true).eq("status", "approved").gt("expires_at", now)
         .order("created_at", { ascending: false }).order("id").range(from, to) as any
     );
     if (!error) setListings(data);
@@ -60,35 +45,64 @@ const Board = () => {
     fetchListings();
   }, []);
 
-  const filtered =
-    category === "all" ? listings : listings.filter((l) => l.category === category);
+  // "/board?new=1" (the header's "פרסם מודעה", and the way back from signing up) opens the form
+  useEffect(() => {
+    if (params.get("new") !== "1" || authLoading) return;
+    if (!user) {
+      navigate(authLink("/board?new=1", true), { replace: true });
+      return;
+    }
+    setFormOpen(true);
+    const next = new URLSearchParams(params);
+    next.delete("new");
+    setParams(next, { replace: true });
+  }, [params, user, authLoading, setParams, navigate]);
 
-  // drawn 24 at a time (each card has a picture); a category narrows it first
+  const q = query.trim().toLowerCase();
+  const filtered = listings.filter(
+    (l) =>
+      (category === "all" || l.category === category) &&
+      (!q || [l.title, l.description, l.city].some((v) => (v ?? "").toLowerCase().includes(q)))
+  );
+
+  // drawn 24 at a time (each card has a picture); a category or a search narrows it first
   const [shownCount, setShownCount] = useState(PAGE);
-  useEffect(() => setShownCount(PAGE), [category]);
+  useEffect(() => setShownCount(PAGE), [category, query]);
   const shown = filtered.slice(0, shownCount);
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      <main className="container py-10 md:py-16">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-          <div>
+    <BoardLayout>
+      <main className="container flex-1 py-8 md:py-12">
+        <section
+          aria-label="על הכול בידיים"
+          className="bg-card rounded-2xl shadow-card px-5 py-4 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <p className="text-foreground leading-relaxed">
+            <b className="text-primary">הכול בידיים</b> · קהילה וכלים למטפלים שבונים קליניקה: שיווק, סדר בעסק ומפגשים
+            מקצועיים. הלוח הוא חלק ממנה.
+          </p>
+          <Button variant="outline" asChild className="shrink-0">
+            <Link to="/join">לפרטים</Link>
+          </Button>
+        </section>
+
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+          <div className="max-w-2xl">
             <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-2">לוח מודעות</h1>
-            <p className="text-muted-foreground">
-              השכרת חדרים, דרושים, סדנאות וציוד — לקהילת המטפלים.
+            <p className="text-muted-foreground text-lg">
+              השכרת חדרים, דרושים, סדנאות וציוד, לקהילת המטפלים. הפרסום בחינם, וכל מודעה עוברת בדיקה קצרה לפני שהיא עולה.
             </p>
           </div>
-          {user ? (
-            <Button className="gap-1 shrink-0" onClick={() => setFormOpen(true)}>
-              <Plus size={18} />
-              פרסם מודעה
-            </Button>
-          ) : (
-            <Button className="gap-1 shrink-0" asChild>
-              <Link to="/auth">התחבר כדי לפרסם</Link>
-            </Button>
-          )}
+          <div className="relative w-full md:w-72">
+            <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="חיפוש, למשל: חדר בתל אביב"
+              aria-label="חיפוש מודעות"
+              className="pr-9 bg-card"
+            />
+          </div>
         </div>
 
         {/* Category filter */}
@@ -123,12 +137,19 @@ const Board = () => {
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="text-center py-20">
+          <div className="text-center py-20 space-y-4">
             <p className="text-muted-foreground text-lg">
               {listings.length === 0
-                ? "עדיין אין מודעות. היה הראשון לפרסם!"
-                : "אין מודעות בקטגוריה זו"}
+                ? "עדיין אין מודעות. אפשר להיות הראשונים לפרסם!"
+                : q
+                  ? "לא מצאנו מודעות שמתאימות לחיפוש"
+                  : "אין מודעות בקטגוריה זו"}
             </p>
+            {listings.length === 0 && (
+              <Button variant="cta" onClick={() => (user ? setFormOpen(true) : navigate(authLink("/board?new=1", true)))}>
+                פרסם מודעה
+              </Button>
+            )}
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -187,15 +208,14 @@ const Board = () => {
           </div>
         )}
       </main>
-      <Footer />
 
       <ListingFormDialog
         open={formOpen}
         onOpenChange={setFormOpen}
         listing={null}
-        onSaved={fetchListings}
+        onSaved={() => navigate("/board/mine")}
       />
-    </div>
+    </BoardLayout>
   );
 };
 

@@ -20,7 +20,9 @@ interface AuthContextType {
   profile: Profile | null;
   isLoading: boolean;
   isAdmin: boolean;
-  signUp: (email: string, password: string, fullName?: string) => Promise<{ error: Error | null }>;
+  /** returnTo: a path on this site that the confirmation email leads back to. needsConfirm: the account was made but
+   *  waits for the email to be confirmed (no session yet). */
+  signUp: (email: string, password: string, fullName?: string, returnTo?: string) => Promise<{ error: Error | null; needsConfirm?: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ error: Error | null }>;
@@ -109,10 +111,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setIsAdmin(!error && !!data);
   };
 
-  const signUp = async (email: string, password: string, fullName?: string) => {
-    const redirectUrl = `${window.location.origin}/`;
-    
-    const { error } = await supabase.auth.signUp({
+  const signUp = async (email: string, password: string, fullName?: string, returnTo?: string) => {
+    // only a path on this site (never "//other.site" or a full address)
+    const path = returnTo && /^\/(?![\/\\])/.test(returnTo) ? returnTo : "/";
+    const redirectUrl = `${window.location.origin}${path}`;
+
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -120,8 +124,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         data: { full_name: fullName }
       }
     });
-    
-    return { error };
+
+    return { error, needsConfirm: !error && !data.session };
   };
 
   const signIn = async (email: string, password: string) => {
