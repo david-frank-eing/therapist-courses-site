@@ -6,7 +6,7 @@
 
 import { styles } from './content.js';
 import { calculate, observation, tailored, tier, pct, hasGap } from './scoring.js';
-import { FIRST_STEP, CLOSING, ENDING_TITLE, SCORE_GUIDE } from './flow.js';
+import { FIRST_STEP, CLOSING, ENDING_TITLE, SCORE_GUIDE, FEEDBACK_NOTE } from './flow.js';
 
 export const BRAND = 'מדד הקליניקה שלי | הכול בידיים';
 export const EMAIL_SUBJECT = 'מדד הקליניקה שלי — הדוח האישי שלך';
@@ -135,6 +135,7 @@ export function emailHtml(m) {
   h += h2(m.closing.title);
   h += m.closing.paragraphs.map(x => p(esc(x))).join('');
   h += p(esc(m.closing.signature).replace('\n', '<br>'), 'font-weight:bold;');
+  h += `<div style="background:${C.soft};border-radius:12px;padding:12px 16px;margin:18px 0 0;line-height:1.7;">${esc(FEEDBACK_NOTE)}</div>`;
   h += p(esc(DISCLAIMER), `font-size:12px;color:${C.muted};margin-top:20px;`);
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(EMAIL_SUBJECT)}</title></head>`
     + `<body style="margin:0;padding:0;background:${C.cream};"><div dir="rtl" style="max-width:640px;margin:0 auto;padding:24px 18px;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:${C.text};text-align:right;background:#ffffff;">${h}</div></body></html>`;

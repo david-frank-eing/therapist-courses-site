@@ -11,7 +11,7 @@
 //  - nothing about the participant is written to the logs: only codes and HTTP statuses.
 // Deploy previews and branch deploys use separate stores ("-preview"), so testing never touches the pilot's numbers.
 
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 
 const blobStore = (name) => getStore({ name, consistency: 'strong' });
@@ -24,6 +24,8 @@ export const isProduction = (context) => {
 };
 export const opsStore = (context) => storeFactory(isProduction(context) ? 'pilot-assessment-ops' : 'pilot-assessment-ops-preview');
 export const statsStore = (context) => storeFactory(isProduction(context) ? 'pilot-assessment-stats' : 'pilot-assessment-stats-preview');
+// 21/12/2026: the participants who signed up through the entry form (name, email, consents, and whether they finished).
+export const participantsStore = (context) => storeFactory(isProduction(context) ? 'pilot-assessment-participants' : 'pilot-assessment-participants-preview');
 
 export const json = (status, obj) => new Response(JSON.stringify(obj), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
@@ -35,6 +37,13 @@ export const ANSWERS = {
   bad_request: [400, 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.'],
   bad_email: [400, 'כתובת המייל לא נראית תקינה.'],
   no_consent: [400, 'כדי לקבל את הדוח במייל צריך לאשר את הודעת הפרטיות.'],
+  no_feedback_consent: [400, 'כדי להשתתף בפיילוט צריך לאשר שדוד יפנה אליך במייל לגבי משוב.'],
+  bad_name: [400, 'צריך לכתוב שם פרטי, באותיות בלבד, עד 30 תווים.'],
+  not_registered: [409, 'לא מצאנו את ההרשמה שלך לפיילוט. חזרו לדף הפתיחה ומלאו את טופס הכניסה שוב. התשובות שלך שמורות.'],
+  not_found: [404, 'הרשומה לא נמצאה.'],
+  bad_link: [403, 'הקישור האישי לא תקין או שכבר לא בתוקף. אפשר להירשם שוב בדף הפתיחה ולקבל קישור חדש.'],
+  bad_feedback: [400, 'לא הצלחנו לקרוא את התשובות. אפשר לענות על שאלה אחת לפחות ולנסות שוב.'],
+  link_failed: [502, 'לא הצלחנו לשלוח את הקישור למייל. נסו שוב בעוד רגע.'],
   missing_answers: [400, 'חסרות תשובות. חזרו לשאלון והשלימו את כל השאלות.'],
   too_large: [413, 'הבקשה גדולה מדי.'],
   forbidden: [403, 'הבקשה לא הגיעה מהאתר.'],
@@ -68,6 +77,21 @@ export const cleanEmail = (v) => {
 const salt = () => process.env.PILOT_ASSESSMENT_SALT || process.env.SUPABASE_SERVICE_KEY || 'pilot-assessment';
 export const oneWay = (v) => createHash('sha256').update(salt() + '|' + String(v)).digest('hex').slice(0, 32);
 
+// The admin: the signed-in Supabase account whose email is ADMIN_EMAIL (the same rule as admin-users). Checked here.
+export async function isAdmin(req) {
+  const admin = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_KEY;
+  const jwt = String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!url || !key || !jwt) return 'unauthorized';
+  let who = null;
+  try {
+    const r = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: 'Bearer ' + jwt } });
+    if (r.ok) { const u = await r.json(); who = u && u.id && typeof u.email === 'string' ? u.email.toLowerCase() : null; }
+  } catch { who = null; }
+  if (!who) return 'unauthorized';
+  return admin && who === admin ? 'ok' : 'not_admin';
+}
+
 // comma-separated lists in the environment
 const list = (name) => String(process.env[name] || '').split(',').map(s => s.trim()).filter(Boolean);
 export const invites = () => list('PILOT_ASSESSMENT_INVITES');
@@ -78,7 +102,7 @@ export const inviteOk = (code) => {
 // while this is set, the report is emailed only to these addresses (for testing before the pilot opens)
 export const allowlist = () => list('PILOT_ASSESSMENT_EMAIL_ALLOWLIST').map(s => s.toLowerCase());
 
-export const LIMITS = { ipPerHour: 10, emailPerDay: 3, allPerDay: 300, checksPerHour: 60, triesPerReport: 3 };
+export const LIMITS = { ipPerHour: 10, emailPerDay: 3, allPerDay: 300, checksPerHour: 60, triesPerReport: 3, registersPerHour: 10, linksPerDay: 3, opensPerHour: 60, feedbackPerHour: 20 };
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
 
 // One key per request, under a prefix per subject and window; the request is refused when the window already holds the
@@ -161,11 +185,84 @@ export async function cleanup(store, now = Date.now()) {
     const rate = await store.list({ prefix: 'rate/' });
     const old = rate.blobs.filter(b => {
       const parts = b.key.split('/');                          // rate/kind/id/window/uuid
-      const span = parts[1] === 'ip' || parts[1] === 'check' ? HOUR : DAY;
+      const span = ['ip', 'check', 'register', 'open', 'feedback'].includes(parts[1]) ? HOUR : DAY;
       return (Number(parts[3]) + 2) * span < now;
     });
     await Promise.all(old.map(b => store.delete(b.key)));
   } catch (e) {
     console.error('[pilot-assessment] cleanup failed:', e && e.name);
   }
+}
+
+// ---- 21/12/2026: personal links, Brevo, and the feedback emails ------------------------------------------------------
+
+export const SENDER = { name: 'דוד פרנק | הכול בידיים', email: 'info@hakol-bayadaim.co.il' };
+export const REPLY_TO = { email: 'hakolbayadaim@gmail.com' };
+const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
+
+// One email through Brevo. Returns 'sent', 'test_mode' (the allowlist is set and leaves this address out),
+// 'no_key' or 'failed'. Only the HTTP status is ever logged.
+export async function brevoSend({ to, subject, html, text, tag }) {
+  const allow = allowlist();
+  if (allow.length && !allow.includes(to)) return 'test_mode';
+  const apiKey = process.env.BREVO_API_KEY;
+  if (!apiKey) { console.error('[pilot-assessment] BREVO_API_KEY is not set'); return 'no_key'; }
+  let status = 0;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch(BREVO_URL, {
+        method: 'POST',
+        headers: { 'api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ sender: SENDER, replyTo: REPLY_TO, to: [{ email: to }], subject, htmlContent: html, textContent: text, tags: [tag] }),
+        signal: ctl.signal,
+      });
+      status = r.status;
+    } finally { clearTimeout(timer); }
+  } catch (e) { console.error('[pilot-assessment] Brevo unreachable:', e && e.name); }
+  if (status >= 200 && status < 300) return 'sent';
+  if (status) console.error('[pilot-assessment] Brevo answered', status);
+  return 'failed';
+}
+
+// A personal link holds a random token. The participant's record keeps it, and "t/<one-way code>" points to the record.
+export const TOKEN = /^[0-9a-f]{48}$/;
+export const newToken = () => randomBytes(24).toString('hex');
+export const tokenKey = (token) => `t/${oneWay('token|' + token)}`;
+export async function personByToken(store, token) {
+  if (!TOKEN.test(String(token || ''))) return null;
+  try {
+    const ref = await store.get(tokenKey(token), { type: 'json' });
+    if (!ref || !ref.key) return null;
+    const rec = await store.get(ref.key, { type: 'json' });
+    return rec && rec.token === token ? { key: ref.key, rec } : null;
+  } catch { return null; }
+}
+
+// ---- when the feedback email and the reminder go out ----
+// The feedback email: about FEEDBACK_AFTER_HOURS after the report, on the same day in Israel. A report sent late in the
+// day gets it by FEEDBACK_LATEST_HOUR, or half an hour after the report if that is later still.
+// The reminder: a day after the feedback email, once, only if no feedback came. Nothing after that.
+export const FEEDBACK_AFTER_HOURS = 3;
+export const FEEDBACK_LATEST_HOUR = 21;
+export const REMINDER_AFTER_HOURS = 24;
+const TZ = 'Asia/Jerusalem';
+function israelOffsetMs(t) {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const p = Object.fromEntries(f.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  return { offset: asUtc - Math.floor(t / 1000) * 1000, y: +p.year, m: +p.month, d: +p.day };
+}
+export function feedbackDueAt(reportAt) {
+  const { offset, y, m, d } = israelOffsetMs(reportAt);
+  const latest = Date.UTC(y, m - 1, d, FEEDBACK_LATEST_HOUR, 0, 0) - offset;
+  return Math.min(reportAt + FEEDBACK_AFTER_HOURS * HOUR, Math.max(latest, reportAt + 30 * 60 * 1000));
+}
+// what is due for one participant now: 'feedback', 'reminder' or null
+export function followupDue(rec, now = Date.now()) {
+  if (!rec || rec.report !== 'sent' || !rec.reportAt || rec.feedbackAt) return null;
+  if (!rec.feedbackMail) return now >= feedbackDueAt(Date.parse(rec.reportAt)) ? 'feedback' : null;
+  if (rec.feedbackMail === 'sent' && !rec.reminderMail && rec.feedbackMailAt && now >= Date.parse(rec.feedbackMailAt) + REMINDER_AFTER_HOURS * HOUR) return 'reminder';
+  return null;
 }
