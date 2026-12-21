@@ -77,3 +77,21 @@ export const SCORE_GUIDE = {
   ],
   tierIndex: (n) => (n <= 25 ? 0 : n <= 50 ? 1 : n <= 75 ? 2 : 3),
 };
+
+// ---- the entry form before the questionnaire (David asked 21/12/2026) ----------------------------------------------
+// ⚠️ PENDING DAVID'S APPROVAL: every text below. The server keeps CONSENT_VERSION with each sign-up, so a later change
+// of the consent wording is visible in the participants list. Change the version when the consent text changes.
+export const CONSENT_VERSION = '2026-12-21';
+
+export const ENTRY = {
+  title: 'לפני שמתחילים',
+  why: [
+    'זו גרסת פיילוט, והמשוב שלך הוא מה שיעזור לי לדייק את השאלון ואת הדוח לפני שהם נפתחים לכולם.',
+    'אחרי שהדוח שלך יישלח, אשלח אליך במייל שאלון משוב קצר, של כ־3 דקות. התשובות שלך שם חשובות לי באמת.',
+  ],
+  feedbackConsent: 'אני מסכים/ה שדוד פרנק יפנה אליי במייל לגבי משוב על השאלון והדוח. זו הפנייה היחידה, ואין הרשמה לרשימת תפוצה.',
+  privacyConsent: 'קראתי והבנתי: זו גרסת פיילוט פרטית. השם, המייל, ההסכמות ומועד ההשלמה נשמרים ברשימת המשתתפים של הפיילוט. בסיום, התשובות שלי נשלחות לשרת האתר כדי להפיק את הדוח, והדוח נשלח לכתובת שמסרתי דרך ספק הדיוור Brevo. התשובות והדוח עצמם לא נשמרים אצלנו.',
+};
+
+// shown with the report, on the page and at the end of the email
+export const FEEDBACK_NOTE = 'בימים הקרובים יגיע אליך מייל עם שאלון משוב קצר, של כ־3 דקות. המשוב שלך הוא מה שיעזור לדייק את הכלי, ואשמח מאוד לשמוע מה חשבת.';

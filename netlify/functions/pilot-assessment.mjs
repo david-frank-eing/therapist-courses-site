@@ -1,5 +1,8 @@
 // /api/pilot/assessment: the server side of the "מדד הקליניקה שלי" pilot page (/pilot/assessment, 20/12/2026).
 // POST { action: 'check', invite }                         → may this link start the questionnaire?
+// POST { action: 'register', invite, name, email, consent: true, feedbackConsent: true }   (21/12/2026)
+//      → the entry form: saves the participant (first name, email, both consents, when) so David can ask for feedback
+//        later. The questionnaire opens only after this. Answers and reports are still not stored.
 // POST { action: 'send', id, invite, name, email, answers, consent: true }
 //      → checks every answer against the questionnaire, recomputes the report HERE (never trusts a score or HTML from the
 //        browser), counts the completion in the aggregate statistics once, and emails the report through Brevo's
@@ -13,8 +16,10 @@ import { validateAnswers } from '../../src/clinic-index/scoring.js';
 import { buildReport, textReport, emailHtml, EMAIL_SUBJECT } from '../../src/clinic-index/report.js';
 import {
   json, refuse, sameOrigin, UUID, cleanEmail, oneWay, inviteOk, allowlist, allowed, spans, LIMITS,
-  opsStore, statsStore, completionKeys, count, cleanup, RECORD_DAYS,
+  opsStore, statsStore, participantsStore, completionKeys, count, cleanup, RECORD_DAYS,
 } from '../lib/pilot-assessment.mjs';
+import { cleanName } from '../../src/clinic-index/report.js';
+import { CONSENT_VERSION, FEEDBACK_NOTE } from '../../src/clinic-index/flow.js';
 
 export const config = { path: '/api/pilot/assessment' };
 
@@ -44,6 +49,7 @@ export default async function handler(req, context) {
     try { await count(statsStore(context), ['start']); } catch (e) { console.error('[pilot-assessment] count failed:', e && e.name); }
     return json(200, { ok: true });
   }
+  if (body.action === 'register') return register(body, context, ops, ipCode);
   if (body.action !== 'send') return refuse('bad_request');
 
   // ---- check everything first ----
@@ -57,6 +63,16 @@ export default async function handler(req, context) {
   const model = buildReport(v.answers, body.name);   // the name is reduced to letters only, or dropped
   const emailCode = oneWay('email|' + email);
 
+  // ---- only participants who filled the entry form ----
+  const people = participantsStore(context);
+  let person = null;
+  try { person = await people.get(`p/${emailCode}`, { type: 'json' }); } catch { person = null; }
+  if (!person) return refuse('not_registered');
+  const mark = async (status) => {
+    const t = new Date().toISOString();
+    await safeSet(people, `p/${emailCode}`, { ...person, completedAt: person.completedAt || t, report: status, reportAt: t });
+  };
+
   // ---- one report, one send: the record of this id ----
   const key = `sub/${id}`;
   const now = Date.now();
@@ -65,7 +81,7 @@ export default async function handler(req, context) {
   if (rec && now - rec.at > RECORD_DAYS * 24 * 3600 * 1000) rec = null;
   if (rec) {
     if (rec.email !== emailCode) return refuse('bad_request');                 // the same report goes to one address only
-    if (rec.status === 'sent') return json(200, { ok: true, emailed: true, already: true });
+    if (rec.status === 'sent') { if (person.report !== 'sent') await mark('sent'); return json(200, { ok: true, emailed: true, already: true }); }
     if (rec.status === 'test_mode') return json(200, { ok: true, emailed: false, testMode: true });
     if (rec.status === 'sending' && now - rec.updated < SENDING_MS) return refuse('in_progress');
     if ((rec.tries || 0) >= LIMITS.triesPerReport) return refuse('too_many_tries');
@@ -95,6 +111,7 @@ export default async function handler(req, context) {
   const allow = allowlist();
   if (allow.length && !allow.includes(email)) {
     await safeSet(ops, key, { ...rec, status: 'test_mode', updated: Date.now() });
+    await mark('test_mode');
     await count(stats, ['mail/test_mode']).catch(() => {});
     return json(200, { ok: true, emailed: false, testMode: true });
   }
@@ -103,6 +120,7 @@ export default async function handler(req, context) {
   if (!apiKey) {
     console.error('[pilot-assessment] BREVO_API_KEY is not set');
     await safeSet(ops, key, { ...rec, status: 'failed', updated: Date.now() });
+    await mark('failed');
     await count(stats, ['mail/failed']).catch(() => {});
     return refuse('email_unavailable');
   }
@@ -126,13 +144,45 @@ export default async function handler(req, context) {
   }
   if (status >= 200 && status < 300) {
     await safeSet(ops, key, { ...rec, status: 'sent', updated: Date.now() });
+    await mark('sent');
     await count(stats, ['mail/sent']).catch(() => {});
     return json(200, { ok: true, emailed: true });
   }
   if (status) console.error('[pilot-assessment] Brevo answered', status);   // the status only: never the body, the address or the report
   await safeSet(ops, key, { ...rec, status: 'failed', updated: Date.now() });
+  await mark('failed');
   await count(stats, ['mail/failed']).catch(() => {});
   return refuse('email_failed', { retry: rec.tries < LIMITS.triesPerReport });
+}
+
+// The entry form. One record per email address (under its one-way code), holding what the form says it keeps.
+// Signing up again with the same address updates the name and the consent time, and keeps the rest.
+async function register(body, context, ops, ipCode) {
+  if (body.consent !== true) return refuse('no_consent');
+  if (body.feedbackConsent !== true) return refuse('no_feedback_consent');
+  const email = cleanEmail(body.email);
+  if (!email) return refuse('bad_email');
+  const name = cleanName(body.name);
+  if (!name) return refuse('bad_name');
+  if (!(await allowed(ops, [{ kind: 'register', id: ipCode, limit: LIMITS.registersPerHour, span: spans.HOUR }]))) return refuse('rate_limited');
+  const people = participantsStore(context);
+  const key = `p/${oneWay('email|' + email)}`;
+  let old = null;
+  try { old = await people.get(key, { type: 'json' }); } catch { old = null; }
+  const now = new Date().toISOString();
+  const rec = {
+    name, email,
+    registeredAt: old ? old.registeredAt : now,
+    consentAt: now, consentVersion: CONSENT_VERSION,
+    completedAt: old ? old.completedAt || null : null,
+    report: old ? old.report || null : null, reportAt: old ? old.reportAt || null : null,
+  };
+  try { await people.setJSON(key, rec); } catch (e) {
+    console.error('[pilot-assessment] participant store failed:', e && e.name);
+    return refuse('error');
+  }
+  if (!old) { try { await count(statsStore(context), ['start']); } catch (e) { console.error('[pilot-assessment] count failed:', e && e.name); } }
+  return json(200, { ok: true });
 }
 
 export function brevoPayload(email, model) {
@@ -142,7 +192,7 @@ export function brevoPayload(email, model) {
     to: [{ email }],
     subject: EMAIL_SUBJECT,
     htmlContent: emailHtml(model),
-    textContent: textReport(model),
+    textContent: textReport(model) + '\n' + FEEDBACK_NOTE + '\n',
     tags: ['clinic-index-pilot'],
   };
 }

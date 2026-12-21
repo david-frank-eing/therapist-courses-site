@@ -5,7 +5,7 @@
 // below MIN_TOTAL completions only the totals are shown, and any count of 1-2 is shown as "fewer than 3".
 import { D, Q, styles } from '../../src/clinic-index/content.js';
 import { tier } from '../../src/clinic-index/scoring.js';
-import { json, refuse, statsStore, opsStore, counts, cleanup } from '../lib/pilot-assessment.mjs';
+import { json, refuse, statsStore, opsStore, counts, cleanup, isAdmin } from '../lib/pilot-assessment.mjs';
 
 export const config = { path: '/api/pilot/assessment/stats' };
 
@@ -15,9 +15,8 @@ export const MIN_MEAN = 5;    // an average needs at least this many
 
 export default async function handler(req, context) {
   if (req.method !== 'GET') return refuse('method');
-  const who = await adminEmail(req);
-  if (!who) return refuse('unauthorized');
-  if (who !== String(process.env.ADMIN_EMAIL || '').toLowerCase() || !process.env.ADMIN_EMAIL) return refuse('not_admin');
+  const who = await isAdmin(req);
+  if (who !== 'ok') return refuse(who);
   try {
     const c = await counts(statsStore(context));
     cleanup(opsStore(context)).catch(() => {});
@@ -26,18 +25,6 @@ export default async function handler(req, context) {
     console.error('[pilot-assessment] stats failed:', e && e.name);
     return refuse('error');
   }
-}
-
-async function adminEmail(req) {
-  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_KEY;
-  const jwt = String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  if (!url || !key || !jwt) return null;
-  try {
-    const r = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: 'Bearer ' + jwt } });
-    if (!r.ok) return null;
-    const u = await r.json();
-    return u && u.id && typeof u.email === 'string' ? u.email.toLowerCase() : null;
-  } catch { return null; }
 }
 
 const cell = (n) => (n >= MIN_CELL ? n : n > 0 ? null : 0);    // null = "fewer than 3"

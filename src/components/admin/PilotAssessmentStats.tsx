@@ -44,7 +44,7 @@ export const PilotAssessmentStats = () => {
     <div className="grid gap-5">
       <div className="flex items-center justify-between gap-3">
         <p className="text-muted-foreground text-sm max-w-2xl">
-          נתונים מצטברים בלבד מהפיילוט של מדד הקליניקה. אין כאן תשובות, שמות, מיילים או דוחות של אנשים. נתון של פחות משלושה אנשים מוצג כ"פחות מ־3", וממוצעים מוצגים מחמישה משלימים ומעלה.
+          נתונים מצטברים מהפיילוט של מדד הקליניקה. אין כאן תשובות או דוחות של אנשים, והמונים לא מקושרים לרשימת המשתתפים. נתון של פחות משלושה אנשים מוצג כ"פחות מ־3", וממוצעים מוצגים מחמישה משלימים ומעלה.
           הקישור למשתתפים: <span dir="ltr" className="font-mono">/pilot/assessment</span>
         </p>
         <Button variant="outline" size="sm" onClick={load} className="gap-1 shrink-0"><RefreshCw className="h-4 w-4" />רענון</Button>

@@ -5,7 +5,7 @@ import { AssessmentReport } from "@/components/pilot/AssessmentReport";
 import { D, Q } from "@/clinic-index/content.js";
 import { visible, has, choose, validateAnswers } from "@/clinic-index/scoring.js";
 import { buildReport, textReport, cleanName } from "@/clinic-index/report.js";
-import { STAGES, BETWEEN_STAGES, TIME_ESTIMATE, ENDING_TITLE } from "@/clinic-index/flow.js";
+import { STAGES, BETWEEN_STAGES, TIME_ESTIMATE, ENDING_TITLE, ENTRY, FEEDBACK_NOTE } from "@/clinic-index/flow.js";
 import { Check, ChevronRight, Loader2, Printer, Copy, RotateCcw } from "lucide-react";
 
 // "/pilot/assessment": "מדד הקליניקה שלי", a private self-assessment for therapists (pilot, 20/12/2026).
@@ -13,6 +13,8 @@ import { Check, ChevronRight, Loader2, Printer, Copy, RotateCcw } from "lucide-r
 // participants directly; with PILOT_ASSESSMENT_INVITES set it only works with ?k=<code>.
 // One question per screen, seven named stages, progress saved in this browser. At the end the report is computed here
 // and shown, and the server recomputes it from the answers and emails it (netlify/functions/pilot-assessment.mjs).
+// 21/12/2026: the questionnaire opens only after the entry form (first name, email, consent to be contacted about
+// feedback), which the server keeps in the participants list. Progress saved before that asks for the form first.
 
 const SAVE_KEY = "clinic-index-pilot-v1";
 const SAVE_DAYS = 14;
@@ -22,7 +24,7 @@ const AUTO_NEXT_MS = 280;
 type Answers = Record<string, number | number[]>;
 type Phase = "intro" | "invalid" | "question" | "between" | "done";
 type SendState = { state: "idle" | "sending" | "sent" | "test" | "error"; message?: string; retry?: boolean };
-type Saved = { v: 1; name: string; email: string; consent: boolean; answers: Answers; pos: number; id: string; phase: Phase; invite: string; sent?: SendState["state"]; at: number };
+type Saved = { v: 1; name: string; email: string; consent: boolean; feedbackConsent?: boolean; registered?: boolean; answers: Answers; pos: number; id: string; phase: Phase; invite: string; sent?: SendState["state"]; at: number };
 
 const stageOf = (id: string) => STAGES.findIndex((s: { ids: string[] }) => s.ids.includes(id));
 const newId = () => (crypto?.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16)));
@@ -46,11 +48,16 @@ const PilotAssessment = () => {
   const confirm = useConfirm();
   const invite = useMemo(() => new URLSearchParams(window.location.search).get("k") || "", []);
   const saved = useMemo(loadSaved, []);
-  const [resumeOffer, setResumeOffer] = useState<boolean>(!!saved && saved.phase !== "intro");
+  // progress from before the entry form existed goes through the form first, then continues where it stopped
+  const [resumeOffer, setResumeOffer] = useState<boolean>(!!saved && saved.phase !== "intro" && !!saved.registered);
   const [phase, setPhase] = useState<Phase>("intro");
   const [name, setName] = useState(saved?.name || "");
   const [email, setEmail] = useState(saved?.email || "");
   const [consent, setConsent] = useState(!!saved?.consent);
+  const [feedbackConsent, setFeedbackConsent] = useState(!!saved?.feedbackConsent);
+  const [registered, setRegistered] = useState(!!saved?.registered);
+  // where to go after the entry form when there is progress from before it
+  const [afterEntry, setAfterEntry] = useState<Phase | null>(saved && !saved.registered && saved.phase !== "intro" && Object.keys(saved.answers || {}).length ? saved.phase : null);
   const [answers, setAnswers] = useState<Answers>(saved?.answers || {});
   const [pos, setPos] = useState(saved?.pos || 0);
   const [id, setId] = useState(saved?.id || newId());
@@ -80,10 +87,10 @@ const PilotAssessment = () => {
     if (resumeOffer) return;
     if (phase === "intro" && !Object.keys(answers).length) return;
     try {
-      const s: Saved = { v: 1, name, email, consent, answers, pos, id, phase: phase === "invalid" ? "intro" : phase, invite: linkInvite, sent: send.state, at: Date.now() };
+      const s: Saved = { v: 1, name, email, consent, feedbackConsent, registered, answers, pos, id, phase: phase === "invalid" ? "intro" : phase, invite: linkInvite, sent: send.state, at: Date.now() };
       localStorage.setItem(SAVE_KEY, JSON.stringify(s));
     } catch { /* storage full or blocked: the questionnaire still works */ }
-  }, [name, email, consent, answers, pos, id, phase, send.state, resumeOffer, linkInvite]);
+  }, [name, email, consent, feedbackConsent, registered, answers, pos, id, phase, send.state, resumeOffer, linkInvite]);
 
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
   const scrollUp = () => top.current?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "start" });
@@ -103,6 +110,7 @@ const PilotAssessment = () => {
       });
       const b = await r.json().catch(() => ({}));
       if (r.ok && b.ok) setSend({ state: b.emailed ? "sent" : "test" });
+      else if (b.code === "not_registered") { setRegistered(false); setSend({ state: "error", message: b.error, retry: false }); }
       else setSend({ state: "error", message: b.error || "שליחת המייל לא הצליחה. הדוח נשאר כאן בדף.", retry: b.code === "email_failed" ? b.retry !== false : ["email_unavailable", "error", "in_progress"].includes(b.code) });
     } catch {
       setSend({ state: "error", message: "אין חיבור לאינטרנט כרגע. הדוח נשאר כאן בדף, ואפשר לנסות שוב.", retry: true });
@@ -140,23 +148,38 @@ const PilotAssessment = () => {
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
+    if (!cleanName(name)) { setFormError("צריך לכתוב שם פרטי, באותיות בלבד, עד 30 תווים."); return; }
     if (!emailOk(email)) { setFormError("כתובת המייל לא נראית תקינה."); return; }
-    if (name.trim() && !cleanName(name)) { setFormError("בשם הפרטי אפשר לכתוב אותיות בלבד, עד 30 תווים."); return; }
+    if (!feedbackConsent) { setFormError("כדי להשתתף בפיילוט צריך לאשר שדוד יפנה אליך במייל לגבי משוב."); return; }
     if (!consent) { setFormError("כדי להתחיל צריך לאשר את הודעת הפרטיות."); return; }
     setStarting(true);
     try {
-      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check", invite: linkInvite }) });
-      if (r.status === 403) { const b = await r.json().catch(() => ({})); if (b.code === "invite") { setPhase("invalid"); setStarting(false); return; } }
-    } catch { /* no answer: start anyway, the send checks again */ }
+      const r = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "register", invite: linkInvite, name: cleanName(name), email: email.trim(), consent, feedbackConsent }),
+      });
+      const b = await r.json().catch(() => ({}));
+      if (b.code === "invite") { setPhase("invalid"); setStarting(false); return; }
+      if (!r.ok || !b.ok) { setFormError(b.error || "משהו השתבש. נסו שוב בעוד רגע."); setStarting(false); return; }
+    } catch {
+      setFormError("אין חיבור לאינטרנט כרגע. נסו שוב בעוד רגע.");
+      setStarting(false);
+      return;
+    }
     setStarting(false);
-    setPhase("question");
+    setRegistered(true);
+    // progress from before the form: continue where it stopped (a report that was not sent yet is sent now)
+    if (afterEntry === "done") { if (send.state === "error") setSend({ state: "idle" }); setPhase("done"); }
+    else setPhase(afterEntry === "between" ? "between" : "question");
+    setAfterEntry(null);
     scrollUp();
   };
 
   const restart = async () => {
     if (!(await confirm({ title: "להתחיל מחדש?", text: "התשובות והדוח יימחקו מהדפדפן הזה.", danger: true }))) return;
     try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing saved */ }
-    setAnswers({}); setPos(0); setId(newId()); setSend({ state: "idle" }); setName(""); setEmail(""); setConsent(false);
+    setAnswers({}); setPos(0); setId(newId()); setSend({ state: "idle" }); setName(""); setEmail(""); setConsent(false); setFeedbackConsent(false); setRegistered(false); setAfterEntry(null);
     setResumeOffer(false); setPhase("intro"); scrollUp();
   };
 
@@ -211,24 +234,29 @@ const PilotAssessment = () => {
             <ul className="mt-5 grid gap-2 text-[15px]">
               <li className="flex gap-2"><Check className="h-5 w-5 shrink-0 text-brand-orange" />שבעה שלבים קצרים, שאלה אחת בכל מסך. לוקח {TIME_ESTIMATE}.</li>
               <li className="flex gap-2"><Check className="h-5 w-5 shrink-0 text-brand-orange" />ההתקדמות נשמרת בדפדפן הזה, כך שאפשר לעצור ולחזור.</li>
-              <li className="flex gap-2"><Check className="h-5 w-5 shrink-0 text-brand-orange" />בסיום מקבלים דוח אישי כאן בדף, ועותק שלו במייל.</li>
+              <li className="flex gap-2"><Check className="h-5 w-5 shrink-0 text-brand-orange" />בסיום מקבלים דוח אישי כאן בדף, ועותק שלו במייל. כמה ימים אחר כך מגיע שאלון משוב קצר.</li>
             </ul>
 
             <form onSubmit={start} className="mt-7 grid gap-4" noValidate>
+              <div className="rounded-2xl border-2 border-secondary p-4 md:p-5">
+                <h2 className="text-lg font-bold text-primary">{ENTRY.title}</h2>
+                {ENTRY.why.map((t: string) => <p key={t} className="mt-2 text-[15px]">{t}</p>)}
+              </div>
               <label className="grid gap-1.5">
-                <span className="font-semibold">שם פרטי (לא חובה)</span>
-                <input className="h-12 rounded-xl border border-input bg-background px-4 text-base" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} autoComplete="given-name" />
+                <span className="font-semibold">שם פרטי</span>
+                <input className="h-12 rounded-xl border border-input bg-background px-4 text-base" required value={name} onChange={(e) => setName(e.target.value)} maxLength={30} autoComplete="given-name" />
               </label>
               <label className="grid gap-1.5">
-                <span className="font-semibold">כתובת המייל לקבלת הדוח</span>
+                <span className="font-semibold">כתובת מייל, לקבלת הדוח ושאלון המשוב</span>
                 <input className="h-12 rounded-xl border border-input bg-background px-4 text-base text-left" dir="ltr" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} autoComplete="email" placeholder="name@example.com" />
               </label>
               <label className="flex gap-3 items-start rounded-xl bg-muted p-4 text-[15px] cursor-pointer">
+                <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[hsl(var(--brand-orange))]" checked={feedbackConsent} onChange={(e) => setFeedbackConsent(e.target.checked)} />
+                <span>{ENTRY.feedbackConsent}</span>
+              </label>
+              <label className="flex gap-3 items-start rounded-xl bg-muted p-4 text-[15px] cursor-pointer">
                 <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[hsl(var(--brand-orange))]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-                <span>
-                  קראתי והבנתי: זו גרסת פיילוט פרטית. בסיום, התשובות שלי נשלחות לשרת האתר כדי להפיק את הדוח, והדוח נשלח לכתובת שמסרתי דרך ספק הדיוור Brevo.
-                  התשובות, המייל והדוח לא נשמרים אצלנו; נשמרים רק נתונים סטטיסטיים מצטברים שאינם מזהים. אין הרשמה לרשימת תפוצה.
-                </span>
+                <span>{ENTRY.privacyConsent}</span>
               </label>
               <details className="text-sm text-muted-foreground">
                 <summary className="cursor-pointer font-semibold text-foreground">מה בדיוק קורה עם המידע</summary>
@@ -236,7 +264,7 @@ const PilotAssessment = () => {
               </details>
               {formError && <p className="text-destructive font-semibold" role="alert">{formError}</p>}
               <Button type="submit" size="lg" className="h-12 text-base" disabled={starting}>
-                {starting ? <Loader2 className="h-5 w-5 animate-spin" /> : "התחלת השאלון"}
+                {starting ? <Loader2 className="h-5 w-5 animate-spin" /> : afterEntry ? "שמירה והמשך מאיפה שעצרתי" : "שמירה ופתיחת השאלון"}
               </Button>
             </form>
           </section>
@@ -317,6 +345,7 @@ const PilotAssessment = () => {
               <div className="mx-auto grid place-items-center h-14 w-14 rounded-full bg-secondary text-primary print:hidden" aria-hidden="true"><Check className="h-7 w-7" /></div>
               <h1 className="text-2xl md:text-3xl font-extrabold text-primary text-center mt-4">{ENDING_TITLE(model.name)}</h1>
               <p className="text-center mt-3">הדוח האישי שלך מוכן. הוא מבוסס על התשובות שלך ועל כללי הניקוד הקבועים, וכולל את החוזקות שלך, כיווני התפתחות, דוגמאות וצעד ראשון אפשרי.</p>
+              <p className="text-center mt-2 text-muted-foreground print:hidden">{FEEDBACK_NOTE}</p>
               <div className="mt-5 rounded-xl bg-muted p-4 text-[15px] print:hidden" role="status">
                 {send.state === "sending" && <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />שולחים את הדוח לכתובת <b dir="ltr">{email}</b>…</span>}
                 {send.state === "sent" && <span>הדוח התקבל לשליחה לכתובת <b dir="ltr">{email}</b>. אם הוא לא מגיע תוך כמה דקות, כדאי לבדוק גם בתיקיית הספאם או בקידומי מכירות.</span>}
@@ -325,6 +354,7 @@ const PilotAssessment = () => {
                   <span className="grid gap-3">
                     <span>{send.message}</span>
                     {send.retry && <Button variant="outline" onClick={sendReport} className="justify-self-start">לנסות לשלוח שוב</Button>}
+                    {!registered && <Button variant="outline" onClick={() => { setAfterEntry("done"); setPhase("intro"); scrollUp(); }} className="justify-self-start">לטופס הכניסה</Button>}
                   </span>
                 )}
                 {send.state === "idle" && <span>מכינים את שליחת הדוח…</span>}
@@ -352,13 +382,14 @@ const PilotAssessment = () => {
 
 export const PrivacyDetails = () => (
   <ul className="mt-3 grid gap-2 list-disc pr-5 leading-relaxed">
-    <li><b>מה נמסר:</b> שם פרטי (לא חובה), כתובת מייל והתשובות לשאלון.</li>
-    <li><b>איך זה מעובד:</b> בסיום, התשובות נשלחות לשרת האתר (Netlify), שמחשב מהן את הדוח ושולח אותו לכתובת שמסרת דרך ספק הדיוור Brevo. השם מופיע בדוח רק אם הוא כתוב באותיות.</li>
-    <li><b>מה נשמר אצלנו:</b> רק נתונים סטטיסטיים מצטברים, כמו מספר המשלימים, ממוצע לכל תחום, וכמה אנשים בחרו כל תשובה בשאלות ההיכרות. כל מונה נשמר בנפרד, כך שאי אפשר לשחזר מהם את התשובות של אדם מסוים, ונתון של פחות משלושה אנשים לא מוצג. התשובות, המייל והדוח עצמם לא נשמרים.</li>
+    <li><b>מה נמסר:</b> שם פרטי, כתובת מייל, ההסכמות שלך והתשובות לשאלון.</li>
+    <li><b>רשימת המשתתפים:</b> השם, המייל, מועד ההרשמה, ההסכמה לפנייה לגבי משוב, והאם השלמת את השאלון ונשלח אליך הדוח, נשמרים ברשימת המשתתפים של הפיילוט. רק דוד, כמנהל האתר, רואה אותה. היא משמשת לפנייה אליך לגבי משוב בלבד, ונמחקת בסוף הפיילוט ולכל היותר אחרי 12 חודשים. אפשר לבקש מחיקה בכל עת.</li>
+    <li><b>איך הדוח מופק:</b> בסיום, התשובות נשלחות לשרת האתר (Netlify), שמחשב מהן את הדוח ושולח אותו לכתובת שמסרת דרך ספק הדיוור Brevo. השם מופיע בדוח רק אם הוא כתוב באותיות.</li>
+    <li><b>מה לא נשמר:</b> התשובות שלך והדוח עצמו. נשמרים רק נתונים סטטיסטיים מצטברים, כמו מספר המשלימים, ממוצע לכל תחום, וכמה אנשים בחרו כל תשובה בשאלות ההיכרות. כל מונה נשמר בנפרד, בלי קשר לרשימת המשתתפים, כך שאי אפשר לשחזר מהם את התשובות של אדם מסוים, ונתון של פחות משלושה אנשים לא מוצג.</li>
     <li><b>רישום תפעולי:</b> כדי למנוע שליחה כפולה נשמרים מזהה אקראי של הדוח, מצב השליחה וקוד מוצפן חד־כיווני של כתובת המייל, למשך 7 ימים. להגבלת שימוש לרעה נשמרים קודים חד־כיווניים של כתובת הרשת והמייל, עד יום.</li>
-    <li><b>אצל ספקי השירות:</b> Brevo מקבלת את כתובת המייל ואת תוכן הדוח כדי לשלוח אותו, ופרטי המשלוח עשויים להישמר אצלה לפי המדיניות שלה. ספק האחסון עשוי לתעד כתובות רשת ביומנים שלו. לכן איננו מבטיחים אנונימיות מלאה.</li>
+    <li><b>אצל ספקי השירות:</b> Brevo מקבלת את כתובת המייל ואת תוכן הדוח כדי לשלוח אותו, ופרטי המשלוח עשויים להישמר אצלה לפי המדיניות שלה. ספק האחסון עשוי לתעד כתובות רשת ביומנים שלו.</li>
     <li><b>בדפדפן שלך:</b> ההתקדמות, כולל המייל והתשובות, נשמרת בדפדפן במכשיר הזה כדי שאפשר יהיה לחזור, עד 14 יום או עד שלוחצים על "התחלה מחדש ומחיקת התשובות". במחשב משותף כדאי ללחוץ על הכפתור הזה בסוף.</li>
-    <li><b>שימוש:</b> אין הרשמה לרשימת תפוצה ואין שימוש שיווקי בפרטים. תשובה למייל של הדוח מגיעה לדוד.</li>
+    <li><b>שימוש:</b> הפנייה היחידה היא לגבי משוב על הפיילוט. אין הרשמה לרשימת תפוצה ואין שימוש שיווקי בפרטים. תשובה למייל של הדוח מגיעה לדוד.</li>
     <li>זהו כלי הערכה עצמית עסקי, שאינו אבחון פסיכולוגי ואינו מדד שעבר תיקוף מדעי.</li>
   </ul>
 );

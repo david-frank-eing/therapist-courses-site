@@ -24,6 +24,8 @@ export const isProduction = (context) => {
 };
 export const opsStore = (context) => storeFactory(isProduction(context) ? 'pilot-assessment-ops' : 'pilot-assessment-ops-preview');
 export const statsStore = (context) => storeFactory(isProduction(context) ? 'pilot-assessment-stats' : 'pilot-assessment-stats-preview');
+// 21/12/2026: the participants who signed up through the entry form (name, email, consents, and whether they finished).
+export const participantsStore = (context) => storeFactory(isProduction(context) ? 'pilot-assessment-participants' : 'pilot-assessment-participants-preview');
 
 export const json = (status, obj) => new Response(JSON.stringify(obj), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
@@ -35,6 +37,10 @@ export const ANSWERS = {
   bad_request: [400, 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.'],
   bad_email: [400, 'כתובת המייל לא נראית תקינה.'],
   no_consent: [400, 'כדי לקבל את הדוח במייל צריך לאשר את הודעת הפרטיות.'],
+  no_feedback_consent: [400, 'כדי להשתתף בפיילוט צריך לאשר שדוד יפנה אליך במייל לגבי משוב.'],
+  bad_name: [400, 'צריך לכתוב שם פרטי, באותיות בלבד, עד 30 תווים.'],
+  not_registered: [409, 'לא מצאנו את ההרשמה שלך לפיילוט. חזרו לדף הפתיחה ומלאו את טופס הכניסה שוב. התשובות שלך שמורות.'],
+  not_found: [404, 'הרשומה לא נמצאה.'],
   missing_answers: [400, 'חסרות תשובות. חזרו לשאלון והשלימו את כל השאלות.'],
   too_large: [413, 'הבקשה גדולה מדי.'],
   forbidden: [403, 'הבקשה לא הגיעה מהאתר.'],
@@ -68,6 +74,21 @@ export const cleanEmail = (v) => {
 const salt = () => process.env.PILOT_ASSESSMENT_SALT || process.env.SUPABASE_SERVICE_KEY || 'pilot-assessment';
 export const oneWay = (v) => createHash('sha256').update(salt() + '|' + String(v)).digest('hex').slice(0, 32);
 
+// The admin: the signed-in Supabase account whose email is ADMIN_EMAIL (the same rule as admin-users). Checked here.
+export async function isAdmin(req) {
+  const admin = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_KEY;
+  const jwt = String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!url || !key || !jwt) return 'unauthorized';
+  let who = null;
+  try {
+    const r = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: 'Bearer ' + jwt } });
+    if (r.ok) { const u = await r.json(); who = u && u.id && typeof u.email === 'string' ? u.email.toLowerCase() : null; }
+  } catch { who = null; }
+  if (!who) return 'unauthorized';
+  return admin && who === admin ? 'ok' : 'not_admin';
+}
+
 // comma-separated lists in the environment
 const list = (name) => String(process.env[name] || '').split(',').map(s => s.trim()).filter(Boolean);
 export const invites = () => list('PILOT_ASSESSMENT_INVITES');
@@ -78,7 +99,7 @@ export const inviteOk = (code) => {
 // while this is set, the report is emailed only to these addresses (for testing before the pilot opens)
 export const allowlist = () => list('PILOT_ASSESSMENT_EMAIL_ALLOWLIST').map(s => s.toLowerCase());
 
-export const LIMITS = { ipPerHour: 10, emailPerDay: 3, allPerDay: 300, checksPerHour: 60, triesPerReport: 3 };
+export const LIMITS = { ipPerHour: 10, emailPerDay: 3, allPerDay: 300, checksPerHour: 60, triesPerReport: 3, registersPerHour: 10 };
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
 
 // One key per request, under a prefix per subject and window; the request is refused when the window already holds the
@@ -161,7 +182,7 @@ export async function cleanup(store, now = Date.now()) {
     const rate = await store.list({ prefix: 'rate/' });
     const old = rate.blobs.filter(b => {
       const parts = b.key.split('/');                          // rate/kind/id/window/uuid
-      const span = parts[1] === 'ip' || parts[1] === 'check' ? HOUR : DAY;
+      const span = parts[1] === 'ip' || parts[1] === 'check' || parts[1] === 'register' ? HOUR : DAY;
       return (Number(parts[3]) + 2) * span < now;
     });
     await Promise.all(old.map(b => store.delete(b.key)));
