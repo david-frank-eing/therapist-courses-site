@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
@@ -29,6 +29,8 @@ import { useConfirm } from "@/components/ConfirmDialog";
 type Course = Database["public"]["Tables"]["courses"]["Row"];
 
 const Admin = () => {
+  // "/admin?tab=listings" opens on a tab (the Telegram message about a new listing links there)
+  const [adminParams] = useSearchParams();
   const { user, isAdmin, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -129,7 +131,7 @@ const Admin = () => {
       <main className="container py-10 md:py-16" data-area="K1">
         <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-6">אזור ניהול</h1>
 
-        <Tabs defaultValue="courses" className="w-full" dir="rtl">
+        <Tabs defaultValue={adminParams.get("tab") || "courses"} className="w-full" dir="rtl">
           <TabsList className="mb-6 h-auto max-w-full flex-wrap justify-start" data-area="K2">
             <TabsTrigger value="courses">קורסים</TabsTrigger>
             <TabsTrigger value="listings">מודעות</TabsTrigger>

@@ -38,7 +38,8 @@ type View = "all" | LeadStatus;
 
 const LIMIT = 500;
 const fmt = (iso: string) => new Date(iso).toLocaleString("he-IL", { dateStyle: "medium", timeStyle: "short" });
-// Where a lead came from. `source` is written by the forms: "join" / "start" (+ "-tag" from ?src=), "workshop",
+// Where a lead came from. `source` is written by the forms: "join" / "start" (+ "-tag" from ?src=), "workshop", "board"
+// (the box at the bottom of every listing, 21/12/2026),
 // and the /welcome form sends only the ?src= tag (empty without one).
 const CHANNEL_LABEL: Record<string, string> = {
   facebook: "פייסבוק", fb: "פייסבוק", instagram: "אינסטגרם", ig: "אינסטגרם", whatsapp: "וואטסאפ", wa: "וואטסאפ",
@@ -46,6 +47,7 @@ const CHANNEL_LABEL: Record<string, string> = {
 export const leadOrigin = (source: string) => {
   const s = source ?? "";
   if (s === "workshop") return { page: "חלון הסדנה", channel: "" };
+  if (s === "board") return { page: "לוח המודעות (טופס במודעה)", channel: "" };
   const m = s.match(/^(join|start)(?:-(.*))?$/);
   const page = !m ? "דף הנחיתה (/welcome)" : m[1] === "join" ? "לצאת מהצל (/join)" : "ישר ולעניין (/start)";
   const tag = m ? m[2] ?? "" : s;

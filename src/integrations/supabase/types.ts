@@ -294,6 +294,12 @@ export interface Database {
           is_active: boolean;
           created_at: string;
           updated_at: string;
+          status: "pending" | "approved" | "rejected";
+          reject_reason: string | null;
+          approved_at: string | null;
+          expires_at: string | null;
+          show_phone: boolean;
+          notified_at: string | null;
         };
         Insert: {
           id?: string;
@@ -310,6 +316,12 @@ export interface Database {
           is_active?: boolean;
           created_at?: string;
           updated_at?: string;
+          status?: "pending" | "approved" | "rejected";
+          reject_reason?: string | null;
+          approved_at?: string | null;
+          expires_at?: string | null;
+          show_phone?: boolean;
+          notified_at?: string | null;
         };
         Update: {
           id?: string;
@@ -326,6 +338,12 @@ export interface Database {
           is_active?: boolean;
           created_at?: string;
           updated_at?: string;
+          status?: "pending" | "approved" | "rejected";
+          reject_reason?: string | null;
+          approved_at?: string | null;
+          expires_at?: string | null;
+          show_phone?: boolean;
+          notified_at?: string | null;
         };
         Relationships: [
           {
@@ -488,6 +506,19 @@ export interface Database {
       has_role: {
         Args: { _user_id: string; _role: AppRole };
         Returns: boolean;
+      };
+      // the bulletin board (20261222000000_board_public_launch.sql)
+      listing_phone: {
+        Args: { p_id: string };
+        Returns: { contact_name: string | null; contact_phone: string | null }[];
+      };
+      listing_contact: {
+        Args: { p_id: string };
+        Returns: { contact_name: string | null; contact_phone: string | null; contact_email: string | null }[];
+      };
+      renew_listing: {
+        Args: { p_id: string };
+        Returns: string | null;
       };
       // the four ai_* functions are granted to the service role only (called from netlify/functions)
       ai_check_access: {

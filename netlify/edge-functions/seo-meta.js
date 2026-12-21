@@ -5,7 +5,7 @@
 // and meta tags on the way out. If anything fails (no table yet, no answer within 1.5 s, an unexpected page), the page is
 // returned exactly as it is: it can never break the site. Rows are cached for a minute.
 
-import { applySeo, applyFixedSeo, fixedSeo, pageKey } from "./lib/seo-apply.mjs";
+import { applySeo, applyFixedSeo, applyListingSeo, boardListingId, fixedSeo, pageKey } from "./lib/seo-apply.mjs";
 
 const TTL_MS = 60 * 1000;
 let cache = { at: 0, rows: null };
@@ -33,11 +33,46 @@ async function loadRows() {
   }
 }
 
+// one listing of the bulletin board, read with the public key: only a listing that is on the board now is found
+async function loadListing(id) {
+  const url = Deno.env.get("VITE_SUPABASE_URL") || Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("VITE_SUPABASE_PUBLISHABLE_KEY");
+  if (!url || !key) return null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 1500);
+  try {
+    const now = encodeURIComponent(new Date().toISOString());
+    const r = await fetch(
+      `${url}/rest/v1/listings?select=title,description,price,city,image_path&id=eq.${id}&status=eq.approved&is_active=eq.true&expires_at=gt.${now}`,
+      { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: ctl.signal },
+    );
+    if (!r.ok) return null;
+    const rows = await r.json();
+    return Array.isArray(rows) && rows[0] ? { listing: rows[0], supabaseUrl: url } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default async (request, context) => {
   const response = await context.next();
   try {
     if (!(response.headers.get("content-type") || "").includes("text/html")) return response;
     const url = new URL(request.url);
+    // a listing of the bulletin board (21/12/2026): its own title, text and picture
+    const listingId = boardListingId(url.pathname);
+    if (listingId) {
+      const found = await loadListing(listingId);
+      if (!found) return response;
+      const html = await response.clone().text();
+      const out = applyListingSeo(html, found.listing, url.origin, found.supabaseUrl);
+      if (out === html) return response;
+      const headers = new Headers(response.headers);
+      headers.delete("content-length");
+      return new Response(out, { status: response.status, headers });
+    }
     // pages with a fixed preview (21/12/2026) take it on top of the owner's texts: the pilot's pages (never the
     // workshop's preview) and /workshop-2 (its own price)
     const fixed = fixedSeo(url.pathname, url.origin);

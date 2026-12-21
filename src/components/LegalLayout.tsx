@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 // and links to the other legal pages at the bottom.
 
 export const LEGAL_EMAIL = "hakolbayadaim@gmail.com";
-export const LEGAL_UPDATED = "29 בנובמבר 2026";
+export const LEGAL_UPDATED = "21 בדצמבר 2026";
 
 export const LegalSection = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="space-y-3">

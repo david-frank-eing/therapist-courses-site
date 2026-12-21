@@ -1,9 +1,17 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import type { Database, ListingCategory } from "@/integrations/supabase/types";
+import type { ListingCategory } from "@/integrations/supabase/types";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { LISTING_CATEGORY_OPTIONS } from "@/lib/constants";
+import {
+  BUCKET,
+  LISTING_DAYS,
+  MAX_IMAGE_BYTES,
+  listingErrorHe,
+  notifyPending,
+  type PublicListing,
+} from "@/lib/board";
 import {
   Dialog,
   DialogContent,
@@ -16,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -25,15 +34,16 @@ import {
 } from "@/components/ui/select";
 import { Loader2, Upload } from "lucide-react";
 
-export type Listing = Database["public"]["Tables"]["listings"]["Row"];
+// The form of a listing, new or edited (by its owner or the admin). A new listing, and any change to the content of
+// an existing one, waits for the admin's approval: the database decides that (listings_guard), the form only says so.
+// The contact details are read through listing_contact() (the page cannot read those columns directly).
 
-const BUCKET = "listing-images";
-const MAX_SIZE = 5 * 1024 * 1024; // 5MB per image
+const IMAGE_TYPES = "image/jpeg,image/png,image/webp,image/gif";
 
 interface ListingFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  listing: Listing | null;
+  listing: PublicListing | null;
   onSaved: () => void;
 }
 
@@ -46,6 +56,7 @@ interface FormState {
   contact_name: string;
   contact_phone: string;
   contact_email: string;
+  show_phone: boolean;
   is_active: boolean;
 }
 
@@ -58,6 +69,7 @@ const emptyForm: FormState = {
   contact_name: "",
   contact_phone: "",
   contact_email: "",
+  show_phone: true,
   is_active: true,
 };
 
@@ -67,31 +79,53 @@ export const ListingFormDialog = ({
   listing,
   onSaved,
 }: ListingFormDialogProps) => {
-  const { user } = useAuth();
+  const { user, profile, isAdmin } = useAuth();
   const { toast } = useToast();
   const [form, setForm] = useState<FormState>(emptyForm);
   const [file, setFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [contactLoading, setContactLoading] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    if (listing) {
-      setForm({
-        title: listing.title ?? "",
-        description: listing.description ?? "",
-        category: listing.category,
-        price: listing.price ?? "",
-        city: listing.city ?? "",
-        contact_name: listing.contact_name ?? "",
-        contact_phone: listing.contact_phone ?? "",
-        contact_email: listing.contact_email ?? "",
-        is_active: listing.is_active,
-      });
-    } else {
-      setForm(emptyForm);
-    }
     setFile(null);
-  }, [open, listing]);
+    if (!listing) {
+      setForm({
+        ...emptyForm,
+        contact_name: profile?.full_name ?? "",
+        contact_email: user?.email ?? "",
+      });
+      return;
+    }
+    setForm({
+      ...emptyForm,
+      title: listing.title ?? "",
+      description: listing.description ?? "",
+      category: listing.category,
+      price: listing.price ?? "",
+      city: listing.city ?? "",
+      show_phone: listing.show_phone,
+      is_active: listing.is_active,
+    });
+    let cancelled = false;
+    setContactLoading(true);
+    supabase.rpc("listing_contact", { p_id: listing.id }).then(({ data }) => {
+      if (cancelled) return;
+      const c = Array.isArray(data) ? data[0] : null;
+      if (c) {
+        setForm((f) => ({
+          ...f,
+          contact_name: c.contact_name ?? "",
+          contact_phone: c.contact_phone ?? "",
+          contact_email: c.contact_email ?? "",
+        }));
+      }
+      setContactLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, listing, user, profile]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,11 +134,19 @@ export const ListingFormDialog = ({
       return;
     }
     if (!form.title.trim() || !form.description.trim()) {
-      toast({ title: "שגיאה", description: "כותרת ותיאור הם שדות חובה", variant: "destructive" });
+      toast({ title: "חסרים פרטים", description: "כותרת ותיאור הם שדות חובה", variant: "destructive" });
       return;
     }
-    if (file && file.size > MAX_SIZE) {
+    if (form.show_phone && form.contact_phone.replace(/\D/g, "").length < 9) {
+      toast({ title: "חסר טלפון", description: "כדי להציג טלפון במודעה צריך לכתוב מספר תקין.", variant: "destructive" });
+      return;
+    }
+    if (file && file.size > MAX_IMAGE_BYTES) {
       toast({ title: "התמונה גדולה מדי", description: "עד 5MB לתמונה.", variant: "destructive" });
+      return;
+    }
+    if (file && !IMAGE_TYPES.split(",").includes(file.type)) {
+      toast({ title: "סוג קובץ לא נתמך", description: "אפשר להעלות תמונה מסוג JPG, PNG, WEBP או GIF.", variant: "destructive" });
       return;
     }
 
@@ -118,17 +160,16 @@ export const ListingFormDialog = ({
       const path = `${user.id}/${crypto.randomUUID()}${ext ? "." + ext : ""}`;
       const { error: uploadError } = await supabase.storage
         .from(BUCKET)
-        .upload(path, file, { upsert: false });
+        .upload(path, file, { upsert: false, contentType: file.type });
       if (uploadError) {
         setIsSaving(false);
-        toast({ title: "העלאת התמונה נכשלה", description: uploadError.message, variant: "destructive" });
+        toast({ title: "העלאת התמונה נכשלה", description: listingErrorHe(uploadError.message), variant: "destructive" });
         return;
       }
       image_path = path;
     }
 
-    const payload = {
-      user_id: user.id,
+    const content = {
       title: form.title.trim(),
       description: form.description.trim(),
       category: form.category,
@@ -138,16 +179,25 @@ export const ListingFormDialog = ({
       contact_name: form.contact_name.trim() || null,
       contact_phone: form.contact_phone.trim() || null,
       contact_email: form.contact_email.trim() || null,
+      show_phone: form.show_phone,
       is_active: form.is_active,
     };
 
-    const { error } = listing
-      ? await supabase.from("listings").update(payload).eq("id", listing.id)
-      : await supabase.from("listings").insert(payload);
+    let savedId: string | null = null;
+    let error: { message: string } | null = null;
+    if (listing) {
+      ({ error } = await supabase.from("listings").update(content).eq("id", listing.id));
+      savedId = listing.id;
+    } else {
+      const res = await supabase.from("listings").insert({ ...content, user_id: user.id, ...(isAdmin ? { status: "approved" as const } : {}) }).select("id").single();
+      error = res.error;
+      savedId = res.data?.id ?? null;
+    }
 
     if (error) {
       setIsSaving(false);
-      toast({ title: "שמירה נכשלה", description: error.message, variant: "destructive" });
+      if (file && image_path && image_path !== oldPath) await supabase.storage.from(BUCKET).remove([image_path]);
+      toast({ title: "השמירה לא הצליחה", description: listingErrorHe(error.message), variant: "destructive" });
       return;
     }
 
@@ -155,11 +205,23 @@ export const ListingFormDialog = ({
       await supabase.storage.from(BUCKET).remove([oldPath]);
     }
 
+    // the admin's own edits do not wait for approval; everyone else's do, and the admin hears about it
+    if (savedId && !isAdmin) notifyPending(savedId);
+
     setIsSaving(false);
-    toast({ title: listing ? "המודעה עודכנה" : "המודעה פורסמה" });
+    toast(
+      isAdmin
+        ? { title: listing ? "המודעה עודכנה" : "המודעה נשמרה" }
+        : {
+            title: "המודעה נשלחה לאישור",
+            description: "נעבור עליה ונעלה אותה ללוח, בדרך כלל תוך יום. אפשר לראות אותה ב\"המודעות שלי\".",
+          }
+    );
     onOpenChange(false);
     onSaved();
   };
+
+  const editingApproved = !!listing && listing.status === "approved" && !isAdmin;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -167,7 +229,9 @@ export const ListingFormDialog = ({
         <DialogHeader>
           <DialogTitle>{listing ? "עריכת מודעה" : "מודעה חדשה"}</DialogTitle>
           <DialogDescription>
-            המודעה תתפרסם מיד ותהיה גלויה לכולם. פרטי הקשר ייחשפו רק למשתמשים מחוברים.
+            {editingApproved
+              ? "שינוי בתוכן המודעה מחזיר אותה לאישור, ובינתיים היא לא תופיע בלוח."
+              : `הפרסום בחינם. המודעה עולה ללוח אחרי בדיקה קצרה, ונשארת בו ${LISTING_DAYS} יום. אפשר לחדש אותה אחר כך.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -176,6 +240,7 @@ export const ListingFormDialog = ({
             <Label htmlFor="l_title">כותרת *</Label>
             <Input
               id="l_title"
+              maxLength={100}
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
             />
@@ -186,6 +251,7 @@ export const ListingFormDialog = ({
             <Textarea
               id="l_description"
               rows={4}
+              maxLength={2000}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
             />
@@ -214,6 +280,7 @@ export const ListingFormDialog = ({
               <Label htmlFor="l_city">עיר / מיקום</Label>
               <Input
                 id="l_city"
+                maxLength={60}
                 value={form.city}
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
               />
@@ -224,6 +291,7 @@ export const ListingFormDialog = ({
             <Label htmlFor="l_price">מחיר</Label>
             <Input
               id="l_price"
+              maxLength={60}
               placeholder='לדוגמה: "1,500 ₪ לחודש" או "לתיאום"'
               value={form.price}
               onChange={(e) => setForm({ ...form, price: e.target.value })}
@@ -231,11 +299,11 @@ export const ListingFormDialog = ({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="l_image">תמונה</Label>
+            <Label htmlFor="l_image">תמונה (לא חובה, עד 5MB)</Label>
             <Input
               id="l_image"
               type="file"
-              accept="image/*"
+              accept={IMAGE_TYPES}
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />
             {listing?.image_path && !file && (
@@ -245,13 +313,14 @@ export const ListingFormDialog = ({
             )}
           </div>
 
-          <div className="rounded-lg border border-border p-3 space-y-3">
-            <p className="text-sm font-medium">פרטי קשר (גלויים רק למחוברים)</p>
+          <fieldset className="rounded-lg border border-border p-3 space-y-3" disabled={contactLoading}>
+            <legend className="text-sm font-medium px-1">פרטי קשר</legend>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="l_cname">שם</Label>
                 <Input
                   id="l_cname"
+                  maxLength={80}
                   value={form.contact_name}
                   onChange={(e) => setForm({ ...form, contact_name: e.target.value })}
                 />
@@ -260,10 +329,27 @@ export const ListingFormDialog = ({
                 <Label htmlFor="l_cphone">טלפון / וואטסאפ</Label>
                 <Input
                   id="l_cphone"
+                  type="tel"
                   dir="ltr"
+                  maxLength={20}
                   value={form.contact_phone}
                   onChange={(e) => setForm({ ...form, contact_phone: e.target.value })}
                 />
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="l_showphone"
+                checked={form.show_phone}
+                onCheckedChange={(v) => setForm({ ...form, show_phone: v === true })}
+                className="mt-1"
+              />
+              <div>
+                <Label htmlFor="l_showphone" className="font-medium">להציג את הטלפון לכולם</Label>
+                <p className="text-sm text-muted-foreground">
+                  כל מי שרואה את המודעה יוכל לשלוח לך וואטסאפ או להתקשר, גם בלי להירשם. בלי הסימון, אפשר לפנות אליך רק
+                  דרך טופס הודעה.
+                </p>
               </div>
             </div>
             <div className="space-y-2">
@@ -272,11 +358,15 @@ export const ListingFormDialog = ({
                 id="l_cemail"
                 type="email"
                 dir="ltr"
+                maxLength={120}
                 value={form.contact_email}
                 onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
               />
+              <p className="text-sm text-muted-foreground">
+                המייל לא מוצג באתר. הודעות מטופס הפנייה במודעה יגיעו אליו. בלי מייל כאן, הן יגיעו למייל של החשבון.
+              </p>
             </div>
-          </div>
+          </fieldset>
 
           {listing && (
             <div className="flex items-center justify-between rounded-lg border border-border p-3">
@@ -292,13 +382,18 @@ export const ListingFormDialog = ({
             </div>
           )}
 
+          <p className="text-xs text-muted-foreground">
+            בשליחת המודעה אתם מאשרים את{" "}
+            <a href="/terms#board" target="_blank" rel="noopener" className="underline">כללי הפרסום בלוח</a>.
+          </p>
+
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               ביטול
             </Button>
-            <Button type="submit" disabled={isSaving}>
+            <Button type="submit" disabled={isSaving || contactLoading}>
               {isSaving && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
-              {listing ? "עדכון" : "פרסום"}
+              {listing ? "שמירה" : isAdmin ? "פרסום" : "שליחה לאישור"}
             </Button>
           </div>
         </form>

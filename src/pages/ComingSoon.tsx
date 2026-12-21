@@ -63,7 +63,7 @@ export default function ComingSoon() {
         )}
 
         <p className="text-sm text-muted-foreground mt-8">
-          שאר חלקי האתר (קורסים, לוח מודעות וכלי הניהול) ייפתחו בקרוב, ונעדכן אתכם.
+          <a href="/board" className="underline">לוח המודעות למטפלים</a> כבר פתוח. שאר חלקי האתר (קורסים וכלי הניהול) ייפתחו בקרוב, ונעדכן אתכם.
         </p>
       </div>
     </div>
