@@ -30,7 +30,7 @@ test('a /pilot/ page gets its own title, description and picture, with no worksh
   assert.strictEqual(applyPilotSeo(html, '/workshop', 'https://site.example'), html, 'other pages are left to site_seo');
 });
 
-test('/workshop-2: 59 ₪ until Thursday 24.12 with its own picture, then 92 ₪ with the logo; /workshop is left alone', async () => {
+test('/workshop-2: 59 ₪ until Thursday 24.12 with its own picture, then 92 ₪ with the logo', async () => {
   const { applyFixedSeo, fixedSeo, WS2_DEADLINE } = await lib();
   const html = read('index.html');
   assert.strictEqual(WS2_DEADLINE, Date.parse('2026-12-24T23:59:59+02:00'));
@@ -43,8 +43,24 @@ test('/workshop-2: 59 ₪ until Thursday 24.12 with its own picture, then 92 ₪
   assert.match(late, /og:description" content="[^"]*92 ₪[^"]*"/);
   assert.match(late, /og:image" content="https:\/\/site\.example\/logo\.png"/);
   assert.ok(!/בהרשמה מוקדמת|79 ₪/.test(late.slice(0, late.indexOf('</head>'))));
-  assert.strictEqual(fixedSeo('/workshop', 'https://site.example'), null);
   assert.ok(fs.statSync(path.join(root, 'public/og-image-workshop-2.png')).size > 10000);
+});
+
+test('/workshop: 64 ₪ until Monday 21.12 23:59 with its own picture, then 92 ₪ with the logo; other pages are left alone', async () => {
+  const { applyFixedSeo, fixedSeo, WS_DEADLINE } = await lib();
+  const html = read('index.html');
+  assert.strictEqual(WS_DEADLINE, Date.parse('2026-12-21T23:59:59+02:00'));
+  assert.match(read('src/pages/Workshop.tsx'), /const DEADLINE = new Date\("2026-12-21T23:59:59\+02:00"\)/, 'the same deadline as the page');
+  const early = applyFixedSeo(html, '/workshop', 'https://site.example', Date.parse('2026-12-21T23:59:00+02:00'));
+  assert.match(early, /og:description" content="[^"]*64 ₪ בהרשמה מוקדמת עד יום שני 21\.12[^"]*"/);
+  assert.match(early, /og:image" content="https:\/\/site\.example\/og-image-workshop\.png"/);
+  assert.ok(!/79 ₪/.test(early.slice(0, early.indexOf('</head>'))));
+  const late = applyFixedSeo(html, '/workshop/', 'https://site.example', Date.parse('2026-12-22T00:00:01+02:00'));
+  assert.match(late, /og:description" content="[^"]*92 ₪[^"]*"/);
+  assert.match(late, /og:image" content="https:\/\/site\.example\/logo\.png"/);
+  assert.ok(!/בהרשמה מוקדמת|79 ₪/.test(late.slice(0, late.indexOf('</head>'))));
+  for (const p of ['/', '/welcome', '/workshop/thanks', '/join']) assert.strictEqual(fixedSeo(p, 'https://site.example'), null, p);
+  assert.ok(fs.statSync(path.join(root, 'public/og-image-workshop.png')).size > 10000);
 });
 
 test('the edge function puts the fixed previews on top of the site_seo rows', () => {

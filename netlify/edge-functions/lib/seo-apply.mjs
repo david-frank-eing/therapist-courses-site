@@ -57,11 +57,24 @@ export const WS2_SEO = {
   late: { og_description: "סדנה פרונטלית למטפלים עצמאיים · 29.12.26 · 92 ₪. מבית הכול בידיים." },
 };
 
+// "/workshop" (21/12/2026, David asked): the same idea for the original page: 64 ₪ until Monday 21.12.2026 at 23:59
+// Israel time (the page's DEADLINE), with the picture where the price reads 64; then 92 ₪ with the logo.
+export const WS_DEADLINE = Date.parse("2026-12-21T23:59:59+02:00");
+export const WS_SEO = {
+  early: { og_description: "סדנה פרונטלית למטפלים עצמאיים · 29.12.26 · 64 ₪ בהרשמה מוקדמת עד יום שני 21.12. מבית הכול בידיים." },
+  late: WS2_SEO.late,
+};
+
 // The fixed preview of a page, or null where site_seo decides: texts, and the picture with its size.
 export function fixedSeo(pathname, origin, now = Date.now()) {
   const base = String(origin || "").replace(/\/+$/, "");
   const logo = { url: base + "/logo.png", w: 323, h: 276, card: "summary" };
   const p = String(pathname || "").replace(/\/+$/, "");
+  if (p === "/workshop") {
+    return now <= WS_DEADLINE
+      ? { texts: WS_SEO.early, image: { url: base + "/og-image-workshop.png", w: 1200, h: 630, card: "summary_large_image" } }
+      : { texts: WS_SEO.late, image: logo };
+  }
   if (p === "/workshop-2") {
     return now <= WS2_DEADLINE
       ? { texts: WS2_SEO.early, image: { url: base + "/og-image-workshop-2.png", w: 1200, h: 630, card: "summary_large_image" } }
