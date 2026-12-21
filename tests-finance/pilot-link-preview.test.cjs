@@ -1,5 +1,6 @@
 // The "מדד הקליניקה שלי" pilot's link preview (21/12/2026): a shared /pilot/... link shows the questionnaire, with the
-// logo as its picture, and nothing about the workshop (the site-wide preview is the workshop's).
+// logo as its picture, and nothing about the workshop (the site-wide preview is the workshop's). /workshop-2's preview
+// matches its own offer: 59 ₪ until Thursday 24.12, then 92 ₪.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -29,9 +30,26 @@ test('a /pilot/ page gets its own title, description and picture, with no worksh
   assert.strictEqual(applyPilotSeo(html, '/workshop', 'https://site.example'), html, 'other pages are left to site_seo');
 });
 
-test('the edge function uses the pilot preview before the site_seo rows', () => {
+test('/workshop-2: 59 ₪ until Thursday 24.12 with its own picture, then 92 ₪ with the logo; /workshop is left alone', async () => {
+  const { applyFixedSeo, fixedSeo, WS2_DEADLINE } = await lib();
+  const html = read('index.html');
+  assert.strictEqual(WS2_DEADLINE, Date.parse('2026-12-24T23:59:59+02:00'));
+  const early = applyFixedSeo(html, '/workshop-2', 'https://site.example', Date.parse('2026-12-21T10:00:00+02:00'));
+  assert.match(early, /og:description" content="[^"]*59 ₪ בהרשמה מוקדמת עד יום חמישי 24\.12[^"]*"/);
+  assert.match(early, /og:image" content="https:\/\/site\.example\/og-image-workshop-2\.png"/);
+  assert.match(early, /twitter:card" content="summary_large_image"/);
+  assert.ok(!/79 ₪/.test(early.slice(0, early.indexOf('</head>'))));
+  const late = applyFixedSeo(html, '/workshop-2', 'https://site.example', Date.parse('2026-12-25T00:00:01+02:00'));
+  assert.match(late, /og:description" content="[^"]*92 ₪[^"]*"/);
+  assert.match(late, /og:image" content="https:\/\/site\.example\/logo\.png"/);
+  assert.ok(!/בהרשמה מוקדמת|79 ₪/.test(late.slice(0, late.indexOf('</head>'))));
+  assert.strictEqual(fixedSeo('/workshop', 'https://site.example'), null);
+  assert.ok(fs.statSync(path.join(root, 'public/og-image-workshop-2.png')).size > 10000);
+});
+
+test('the edge function puts the fixed previews on top of the site_seo rows', () => {
   const fn = read('netlify/edge-functions/seo-meta.js');
-  assert.ok(fn.indexOf('applyPilotSeo(') < fn.indexOf('await loadRows()'));
+  assert.ok(fn.indexOf('applySeo(html, row)') > 0 && fn.indexOf('applyFixedSeo(out') > fn.indexOf('applySeo(html, row)'), 'the fixed preview goes on top of the owner\'s texts');
   assert.match(fn, /catch \{\s*return response;/);
   assert.match(read('public/logo.png').slice(1, 4), /PNG/);
 });
