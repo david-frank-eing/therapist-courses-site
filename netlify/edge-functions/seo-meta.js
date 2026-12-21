@@ -5,7 +5,7 @@
 // and meta tags on the way out. If anything fails (no table yet, no answer within 1.5 s, an unexpected page), the page is
 // returned exactly as it is: it can never break the site. Rows are cached for a minute.
 
-import { applySeo, pageKey } from "./lib/seo-apply.mjs";
+import { applySeo, applyPilotSeo, pageKey, pilotPage } from "./lib/seo-apply.mjs";
 
 const TTL_MS = 60 * 1000;
 let cache = { at: 0, rows: null };
@@ -37,6 +37,16 @@ export default async (request, context) => {
   const response = await context.next();
   try {
     if (!(response.headers.get("content-type") || "").includes("text/html")) return response;
+    const url = new URL(request.url);
+    // the pilot's pages: their own fixed preview, never the workshop's (21/12/2026)
+    if (pilotPage(url.pathname)) {
+      const html = await response.clone().text();
+      const out = applyPilotSeo(html, url.pathname, url.origin);
+      if (out === html) return response;
+      const headers = new Headers(response.headers);
+      headers.delete("content-length");
+      return new Response(out, { status: response.status, headers });
+    }
     const rows = await loadRows();
     if (!rows) return response;
     const row = rows.find((r) => r.page === pageKey(new URL(request.url).pathname));
