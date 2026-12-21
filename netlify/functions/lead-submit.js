@@ -5,6 +5,17 @@
 // It validates, rate-limits, saves, and sends a short Telegram message. A Telegram failure never loses the lead.
 
 const MAX_BODY = 4000;
+
+// The consent wordings the forms show, by version (21/12/2026). The browser sends only the version id; the text that is
+// saved with the lead comes from here, so a visitor cannot write their own wording into the record. A form must show
+// exactly the text of the version it sends (tests-finance/welcome-leads.test.cjs compares them).
+// An unknown or missing version is saved as "contact-v1": the wording every form showed before versions existed, so an
+// old copy of a page that is still open in someone's browser is recorded with the text it really showed.
+const CONSENT_TEXTS = {
+  'contact-v1': 'אני מאשר/ת ליצור איתי קשר בטלפון ובמייל ולשלוח לי מידע.',
+  'marketing-v1': 'אני מאשר/ת לקבל מהכול בידיים עדכונים, תוכן ודברי פרסומת במייל, ב-SMS ובוואטסאפ. אפשר להסיר את עצמי בכל עת.',
+};
+const DEFAULT_CONSENT_VERSION = 'contact-v1';
 const PER_CONTACT_PER_DAY = 3;
 const TOTAL_PER_HOUR = 30;
 
@@ -36,7 +47,15 @@ function validateLead(b) {
   if (b.consent !== true) return { ok: false, error: 'כדי להמשיך צריך לאשר יצירת קשר' };
   const note = cleanText(b.note, 500);
   const source = cleanText(b.source, 40).toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  return { ok: true, lead: { name, phone, email, note, consent: true, consent_at: new Date().toISOString(), source } };
+  const askedVersion = typeof b.consent_version === 'string' ? b.consent_version : '';
+  const consent_version = Object.prototype.hasOwnProperty.call(CONSENT_TEXTS, askedVersion) ? askedVersion : DEFAULT_CONSENT_VERSION;
+  return {
+    ok: true,
+    lead: {
+      name, phone, email, note, consent: true, consent_at: new Date().toISOString(), source,
+      consent_version, consent_text: CONSENT_TEXTS[consent_version],
+    },
+  };
 }
 
 const json = (statusCode, obj) => ({ statusCode, headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify(obj) });
@@ -76,11 +95,27 @@ exports.handler = async (event) => {
     const lastHour = await count(supabaseUrl, headers, `leads?select=id&created_at=gte.${hourAgo}`);
     if (lastHour >= TOTAL_PER_HOUR) return json(429, { error: 'יש עומס כרגע, נסו שוב מאוחר יותר' });
 
-    const ins = await fetch(`${supabaseUrl}/rest/v1/leads`, {
+    const insert = (row) => fetch(`${supabaseUrl}/rest/v1/leads`, {
       method: 'POST',
       headers: { ...headers, Prefer: 'return=minimal' },
-      body: JSON.stringify(v.lead),
+      body: JSON.stringify(row),
     });
+    let ins = await insert(v.lead);
+    if (!ins.ok && ins.status === 400) {
+      // The two consent columns come from 20261221000000_leads_consent_text.sql. If that file has not been run yet,
+      // the database refuses the unknown columns: save the lead without them (never lose a lead) and say so.
+      const reason = await ins.text().catch(() => '');
+      if (/consent_(text|version)/.test(reason)) {
+        const older = { ...v.lead };
+        delete older.consent_text;
+        delete older.consent_version;
+        ins = await insert(older);
+        if (ins.ok) {
+          console.error('[lead-submit] consent text columns are missing, lead saved without them');
+          if (botToken && chatId) await sendTelegram(botToken, chatId, '⚠️ נוסח ההסכמה לא נשמר עם הפנייה האחרונה: צריך להריץ ב-Supabase את הקובץ 20261221000000_leads_consent_text.sql.');
+        }
+      }
+    }
     if (!ins.ok) throw new Error('insert HTTP ' + ins.status);
   } catch (err) {
     // never print the visitor's details in the log, only the reason
@@ -118,5 +153,6 @@ async function sendTelegram(token, chatId, text) {
 }
 
 exports.validateLead = validateLead;
+exports.CONSENT_TEXTS = CONSENT_TEXTS;
 exports.normalizePhone = normalizePhone;
 exports.normalizeEmail = normalizeEmail;

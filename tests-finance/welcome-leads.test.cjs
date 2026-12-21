@@ -152,3 +152,74 @@ test('the route, the admin tab and the leads screen exist', () => {
   assert.match(mgr, /mailto:\$\{r\.email\}/);
   assert.match(mgr, /consent_at/);
 });
+
+// 21/12/2026: the consent wording is saved with every new lead, by version, and the wording comes from the server.
+const { CONSENT_TEXTS } = require(path.join(root, 'netlify/functions/lead-submit.js'));
+
+test('consent: the server keeps the version and its wording; an unknown or missing version is the old contact wording', () => {
+  const join = validateLead({ ...good, consent_version: 'marketing-v1' }).lead;
+  assert.strictEqual(join.consent_version, 'marketing-v1');
+  assert.strictEqual(join.consent_text, 'אני מאשר/ת לקבל מהכול בידיים עדכונים, תוכן ודברי פרסומת במייל, ב-SMS ובוואטסאפ. אפשר להסיר את עצמי בכל עת.');
+  for (const v of [undefined, '', 'made-up', 'toString', '__proto__', { x: 1 }]) {
+    const l = validateLead({ ...good, consent_version: v }).lead;
+    assert.strictEqual(l.consent_version, 'contact-v1', String(v));
+    assert.strictEqual(l.consent_text, CONSENT_TEXTS['contact-v1']);
+  }
+  const forged = validateLead({ ...good, consent_version: 'marketing-v1', consent_text: 'something else' }).lead;
+  assert.strictEqual(forged.consent_text, CONSENT_TEXTS['marketing-v1'], 'the page cannot write its own wording');
+});
+
+test('consent: every form shows exactly the wording of the version it sends', () => {
+  const form = read('src/components/landing/LandingForm.tsx');
+  const version = /CONSENT_VERSION = "([^"]+)"/.exec(form)[1];
+  const text = /CONSENT_TEXT = "([^"]+)"/.exec(form)[1];
+  assert.strictEqual(version, 'marketing-v1');
+  assert.strictEqual(text, CONSENT_TEXTS[version]);
+  assert.match(form, /<span>\{CONSENT_TEXT\}<\/span>/);
+  assert.match(form, /consent_version: CONSENT_VERSION/);
+  // the /welcome form and the workshop window send no version: they still show the contact wording
+  for (const p of ['src/pages/Welcome.tsx', 'src/components/WorkshopPopup.tsx']) {
+    const s = read(p);
+    assert.ok(!s.includes('consent_version'), p);
+    assert.ok(s.replace(/\s+/g, ' ').includes(CONSENT_TEXTS['contact-v1']), p);
+  }
+});
+
+test('consent: the database file only adds the two columns, and the admin list loads before it is run', () => {
+  const sql = read('supabase/migrations/20261221000000_leads_consent_text.sql');
+  const code = sql.replace(/--.*$/gm, '');
+  assert.match(code, /ADD COLUMN IF NOT EXISTS consent_version TEXT NOT NULL DEFAULT ''/);
+  assert.match(code, /ADD COLUMN IF NOT EXISTS consent_text\s+TEXT NOT NULL DEFAULT ''/);
+  assert.ok(!/\b(UPDATE|DELETE|DROP|TRUNCATE|INSERT)\b/i.test(code), 'existing leads are not touched');
+  assert.ok(!/[֐-׿]/.test(sql), 'no Hebrew in SQL that David pastes');
+  const mgr = read('src/components/admin/LeadsManager.tsx');
+  assert.match(mgr, /COLUMNS \+ ",consent_version,consent_text"/);
+  assert.match(mgr, /\/consent_\(text\|version\)\/\.test\(error\.message/);
+  assert.match(mgr, /r\.consent_text/);
+});
+
+test('consent: before the database file is run, the lead is still saved without the two columns', async () => {
+  process.env.SUPABASE_URL = 'https://db.example'; process.env.SUPABASE_SERVICE_KEY = 'k';
+  const realFetch = global.fetch;
+  const inserts = [];
+  global.fetch = async (url, opt = {}) => {
+    if (opt.method === 'POST' && String(url).endsWith('/rest/v1/leads')) {
+      const row = JSON.parse(opt.body);
+      inserts.push(row);
+      if ('consent_text' in row) return { ok: false, status: 400, text: async () => '{"code":"PGRST204","message":"Could not find the \'consent_text\' column of \'leads\'"}' };
+      return { ok: true, status: 201 };
+    }
+    return { ok: true, status: 200, headers: { get: () => '*/0' } };
+  };
+  try {
+    const res = await handler({ httpMethod: 'POST', body: JSON.stringify({ ...good, consent_version: 'marketing-v1' }) });
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(inserts.length, 2);
+    assert.strictEqual(inserts[0].consent_version, 'marketing-v1');
+    assert.ok(!('consent_text' in inserts[1]) && !('consent_version' in inserts[1]));
+    assert.strictEqual(inserts[1].email, 'dana@example.com');
+  } finally {
+    global.fetch = realFetch;
+    delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY;
+  }
+});

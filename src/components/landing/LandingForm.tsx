@@ -3,10 +3,17 @@ import { useSearchParams } from "react-router-dom";
 
 // The only thing the two lead pages (/join, /start) ask for. Same function and same table as the /welcome form
 // (lead-submit -> leads). `source` says which page the details came from: "join" / "start", plus the ?src= tag.
+// The /welcome form and the workshop window still ask the older "contact" consent; they send no version.
 
 type Props = { page: "join" | "start"; title: string; button: string; area: string };
 
 export const FORM_ID = "leave-details";
+
+// The consent these two pages ask for (21/12/2026): updates, content and advertising by email, SMS and WhatsApp.
+// The function saves the version and its wording (from its own list, CONSENT_TEXTS in lead-submit.js) with the lead.
+// Changing the wording means a new version there and here, so older leads keep the text they really ticked.
+export const CONSENT_VERSION = "marketing-v1";
+export const CONSENT_TEXT = "אני מאשר/ת לקבל מהכול בידיים עדכונים, תוכן ודברי פרסומת במייל, ב-SMS ובוואטסאפ. אפשר להסיר את עצמי בכל עת.";
 
 export const LandingForm = ({ page, title, button, area }: Props) => {
   const [params] = useSearchParams();
@@ -26,14 +33,14 @@ export const LandingForm = ({ page, title, button, area }: Props) => {
     if (name.trim().length < 2) return setError("נא לכתוב שם מלא");
     if (phone.replace(/\D/g, "").length < 9) return setError("נא לכתוב מספר טלפון תקין");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return setError("נא לכתוב כתובת מייל תקינה");
-    if (!consent) return setError("כדי להמשיך צריך לסמן שאתם מאשרים שניצור איתכם קשר");
+    if (!consent) return setError("כדי להמשיך צריך לסמן את תיבת האישור");
     setSending(true);
     try {
       const src = (params.get("src") ?? "").trim();
       const res = await fetch("/.netlify/functions/lead-submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone, email, note: "", consent, website, source: src ? `${page}-${src}` : page }),
+        body: JSON.stringify({ name, phone, email, note: "", consent, consent_version: CONSENT_VERSION, website, source: src ? `${page}-${src}` : page }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "משהו השתבש, נסו שוב בעוד רגע");
@@ -76,7 +83,7 @@ export const LandingForm = ({ page, title, button, area }: Props) => {
 
           <label className="lp-consent">
             <input id="lp-consent" type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); setError(""); }} />
-            <span>אני מאשר/ת ליצור איתי קשר בטלפון ובמייל ולשלוח לי מידע.</span>
+            <span>{CONSENT_TEXT}</span>
           </label>
 
           {error && <p className="lp-error" role="alert">{error}</p>}
@@ -85,7 +92,7 @@ export const LandingForm = ({ page, title, button, area }: Props) => {
 
           {/* a new tab, so that reading the policy does not erase what was already typed */}
           <p className="lp-small">
-            אפשר לבטל את ההסכמה בכל עת. הפרטים נשמרים ומעובדים לפי <a href="/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.
+            הפרטים נשמרים ומעובדים לפי <a href="/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a>.
           </p>
         </form>
       )}

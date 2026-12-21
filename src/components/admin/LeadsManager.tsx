@@ -21,6 +21,8 @@ interface LeadRow {
   email: string;
   note: string;
   consent_at: string;
+  consent_version?: string;
+  consent_text?: string;
   source: string;
   status: LeadStatus;
   handled_note: string;
@@ -49,6 +51,12 @@ export const leadOrigin = (source: string) => {
   const tag = m ? m[2] ?? "" : s;
   return { page, channel: CHANNEL_LABEL[tag] ?? tag };
 };
+// The consent each lead ticked (21/12/2026). lead-submit saves the version and its wording; leads from before that day
+// have neither (the forms then all said "contact-v1"). "marketing-v1" (/join, /start) covers advertising by email, SMS and WhatsApp.
+export const consentLabel = (version?: string) =>
+  version === "marketing-v1" ? "דברי פרסומת במייל, SMS ווואטסאפ" : version === "contact-v1" ? "יצירת קשר ומידע" : "";
+
+const COLUMNS = "id,created_at,name,phone,email,note,consent_at,source,status,handled_note";
 // 0501234567 -> 972501234567 for the WhatsApp link
 const waNumber = (phone: string) => "972" + phone.replace(/^0/, "");
 
@@ -62,11 +70,12 @@ export const LeadsManager = ({ onNewCount }: { onNewCount?: (n: number) => void 
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const load = async () => {
-    const { data, error } = await (supabase as any)
-      .from("leads")
-      .select("id,created_at,name,phone,email,note,consent_at,source,status,handled_note")
-      .order("created_at", { ascending: false })
-      .limit(LIMIT);
+    const query = (columns: string) =>
+      (supabase as any).from("leads").select(columns).order("created_at", { ascending: false }).limit(LIMIT);
+    let { data, error } = await query(COLUMNS + ",consent_version,consent_text");
+    // the two consent columns exist only once 20261221000000_leads_consent_text.sql has been run: until then, the list
+    // still loads, without the wording
+    if (error && /consent_(text|version)/.test(error.message ?? "")) ({ data, error } = await query(COLUMNS));
     if (error) toast({ title: "הפניות לא נטענו", description: error.message, variant: "destructive" });
     const list: LeadRow[] = data ?? [];
     setRows(list);
@@ -116,7 +125,8 @@ export const LeadsManager = ({ onNewCount }: { onNewCount?: (n: number) => void 
   return (
     <div data-area="K46">
       <p className="text-muted-foreground mb-4">
-        אנשים שהשאירו פרטים בדפים /welcome, /join ו-/start (או בחלון הסדנה). כולם סימנו שהם מאשרים שניצור איתם קשר (תאריך האישור מופיע בכל שורה).
+        אנשים שהשאירו פרטים בדפים /welcome, /join ו-/start (או בחלון הסדנה). כולם סימנו תיבת הסכמה. בכל שורה מופיעים מועד האישור ונוסח ההסכמה שסימנו.
+        מ-/join ו-/start מאשרים לקבל דברי פרסומת במייל, ב-SMS ובוואטסאפ. ב-/welcome ובחלון הסדנה מאשרים יצירת קשר ומידע.
         {rows.length >= LIMIT && ` מוצגות ${LIMIT} הפניות האחרונות.`}
       </p>
       <div className="flex flex-wrap gap-2 mb-4">
@@ -150,7 +160,13 @@ export const LeadsManager = ({ onNewCount }: { onNewCount?: (n: number) => void 
                     {leadOrigin(r.source).channel && <> · דרך <b>{leadOrigin(r.source).channel}</b></>}
                   </div>
                   <div className="text-xs text-muted-foreground mt-1">
-                    {fmt(r.created_at)} · אישור יצירת קשר: {fmt(r.consent_at)}
+                    {fmt(r.created_at)} · מועד האישור: {fmt(r.consent_at)}
+                    {consentLabel(r.consent_version) && <> · אישר/ה: <b>{consentLabel(r.consent_version)}</b></>}
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-1 max-w-xl">
+                    {r.consent_text
+                      ? <>נוסח ההסכמה שסומן: ״{r.consent_text}״</>
+                      : "נוסח ההסכמה לא נשמר בפנייה הזו (פנייה מלפני שמירת הנוסח)."}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2" dir="ltr">
