@@ -17,6 +17,8 @@
 //        browser), counts the completion in the aggregate statistics once, and emails the report through Brevo.
 // POST { action: 'feedback_open', token }                       → { name, done }
 // POST { action: 'feedback', token, answers }
+// POST { action: 'remove_open', token } → { name } ; POST { action: 'remove', token } → the record and its link are deleted
+//      (27/12/2026: everyone can leave the list at any moment, from the link at the bottom of every email).
 // The Brevo key (BREVO_API_KEY) lives only in Netlify's environment. Nobody is added to any Brevo list or contact.
 // Environment: BREVO_API_KEY (required for email), PILOT_ASSESSMENT_INVITES (optional: comma-separated invite codes; when
 // set, only the explainer page with ?k=<code> can sign people up), PILOT_ASSESSMENT_EMAIL_ALLOWLIST (optional: while set,
@@ -24,12 +26,12 @@
 import { Q } from '../../src/clinic-index/content.js';
 import { validateAnswers } from '../../src/clinic-index/scoring.js';
 import { buildReport, textReport, emailHtml, EMAIL_SUBJECT, cleanName } from '../../src/clinic-index/report.js';
-import { CONSENT_VERSION, FEEDBACK_NOTE } from '../../src/clinic-index/flow.js';
-import { validateFeedback, shortEmail, LINK_EMAIL } from '../../src/clinic-index/feedback.js';
+import { CONSENT_VERSION, FEEDBACK_NOTE, FOLLOW, REMOVE_TEXT } from '../../src/clinic-index/flow.js';
+import { validateFeedback, shortEmail, LINK_EMAIL, LINK_EMAIL_NO_FEEDBACK } from '../../src/clinic-index/feedback.js';
 import {
   json, refuse, sameOrigin, UUID, cleanEmail, oneWay, inviteOk, allowed, spans, LIMITS,
   opsStore, statsStore, participantsStore, completionKeys, count, cleanup, RECORD_DAYS,
-  brevoSend, newToken, tokenKey, personByToken, SENDER, REPLY_TO,
+  brevoSend, newToken, tokenKey, personByToken, SENDER, REPLY_TO, links,
 } from '../lib/pilot-assessment.mjs';
 
 export { SENDER, REPLY_TO };
@@ -65,7 +67,22 @@ export default async function handler(req, context) {
     if (!(await allowed(ops, [{ kind: 'open', id: ipCode, limit: LIMITS.opensPerHour, span: spans.HOUR }]))) return refuse('rate_limited');
     const who = await personByToken(people, body.token);
     if (!who) return refuse('bad_link');
-    return json(200, body.action === 'open' ? { ok: true, name: who.rec.name } : { ok: true, name: who.rec.name, done: !!who.rec.feedbackAt });
+    return json(200, body.action === 'open'
+      ? { ok: true, name: who.rec.name, feedback: who.rec.feedbackConsent !== false }
+      : { ok: true, name: who.rec.name, done: !!who.rec.feedbackAt });
+  }
+
+  if (body.action === 'remove_open' || body.action === 'remove') {
+    if (!(await allowed(ops, [{ kind: 'remove', id: ipCode, limit: LIMITS.removesPerHour, span: spans.HOUR }]))) return refuse('rate_limited');
+    const who = await personByToken(people, body.token);
+    if (!who) return body.action === 'remove' ? json(200, { ok: true, gone: true }) : refuse('bad_link');
+    if (body.action === 'remove_open') return json(200, { ok: true, name: who.rec.name });
+    try {
+      await people.delete(tokenKey(who.rec.token));
+      await people.delete(who.key);
+    } catch (e) { console.error('[pilot-assessment] remove failed:', e && e.name); return refuse('error'); }
+    await count(statsStore(context), ['removed']).catch(() => {});
+    return json(200, { ok: true });
   }
 
   if (body.action === 'feedback') {
@@ -136,7 +153,7 @@ export default async function handler(req, context) {
   if (Math.random() < 0.05) await cleanup(ops, now);     // old records and rate entries go away now and then
 
   const stats = statsStore(context);
-  const result = await brevoSend({ to: email, ...reportEmail(model), tag: 'clinic-index-pilot' });
+  const result = await brevoSend({ to: email, ...reportEmail(model, { feedback: person.feedbackConsent !== false, removeUrl: links(siteOrigin(req), person.token).remove }), tag: 'clinic-index-pilot' });
   if (result === 'test_mode') {
     await safeSet(ops, key, { ...rec, status: 'test_mode', updated: Date.now() });
     await mark('test_mode');
@@ -156,8 +173,12 @@ export default async function handler(req, context) {
   return refuse('email_failed', { retry: rec.tries < LIMITS.triesPerReport });
 }
 
-export function reportEmail(model) {
-  return { subject: EMAIL_SUBJECT, html: emailHtml(model), text: textReport(model) + '\n' + FEEDBACK_NOTE + '\n' };
+export function reportEmail(model, opts = {}) {
+  const { feedback = false, removeUrl = '' } = opts;
+  const text = textReport(model) + (feedback ? '\n' + FEEDBACK_NOTE + '\n' : '')
+    + '\n' + FOLLOW.title + '\n' + FOLLOW.links.map(l => l.label + (l.key === 'email' ? '' : ': ' + l.url)).join('\n') + '\n'
+    + (removeUrl ? '\n' + REMOVE_TEXT + ': ' + removeUrl + '\n' : '');
+  return { subject: EMAIL_SUBJECT, html: emailHtml(model, { feedback, removeUrl }), text };
 }
 
 // The address a link points to: the site (or preview) this request came to, which sameOrigin already checked.
@@ -167,7 +188,6 @@ const siteOrigin = (req) => new URL(req.url).origin;
 // personal link. Signing up again with the same address keeps the same link and sends it again (up to 3 a day).
 async function register(body, req, context, ops, people, ipCode) {
   if (body.consent !== true) return refuse('no_consent');
-  if (body.feedbackConsent !== true) return refuse('no_feedback_consent');
   const email = cleanEmail(body.email);
   if (!email) return refuse('bad_email');
   const name = cleanName(body.name);
@@ -187,6 +207,7 @@ async function register(body, req, context, ops, people, ipCode) {
     name, email, token,
     registeredAt: old ? old.registeredAt : now,
     consentAt: now, consentVersion: CONSENT_VERSION,
+    feedbackConsent: body.feedbackConsent === true,      // optional since 27/12/2026
     completedAt: old ? old.completedAt || null : null,
     report: old ? old.report || null : null, reportAt: old ? old.reportAt || null : null,
   };
@@ -199,7 +220,8 @@ async function register(body, req, context, ops, people, ipCode) {
   }
   if (!old) { try { await count(statsStore(context), ['start']); } catch (e) { console.error('[pilot-assessment] count failed:', e && e.name); } }
 
-  const mail = shortEmail(LINK_EMAIL, name, `${siteOrigin(req)}/pilot/assessment?t=${token}`);
+  const to = links(siteOrigin(req), token);
+  const mail = shortEmail(rec.feedbackConsent ? LINK_EMAIL : LINK_EMAIL_NO_FEEDBACK, name, to.questionnaire, to.remove);
   const result = await brevoSend({ to: email, subject: mail.subject, html: mail.html, text: mail.text, tag: 'clinic-index-link' });
   await safeSet(people, key, { ...rec, linkMail: result, linkMailAt: new Date().toISOString() });
   if (result === 'sent') return json(200, { ok: true, emailed: true });

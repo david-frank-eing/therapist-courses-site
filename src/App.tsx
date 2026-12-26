@@ -33,6 +33,7 @@ import Account from "./pages/Account";
 import ComingSoon from "./pages/ComingSoon";
 import PilotAssessment from "./pages/PilotAssessment";
 import PilotFeedback from "./pages/PilotFeedback";
+import ClinicIndexRemove from "./pages/ClinicIndexRemove";
 import NotFound from "./pages/NotFound";
 import { AreaNamesToggle } from "@/components/AreaNamesToggle";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
@@ -59,6 +60,8 @@ function AppRoutes() {
     location.pathname === "/privacy" ||
     location.pathname === "/terms" ||
     location.pathname === "/accessibility" ||
+    location.pathname === "/clinic-index" ||
+    location.pathname.startsWith("/clinic-index/") ||
     location.pathname === "/pilot/assessment" ||
     location.pathname === "/pilot/feedback" ||
     // the bulletin board, open to everyone since 21/12/2026 (its pages have their own header, with no link to the
@@ -106,7 +109,11 @@ function AppRoutes() {
       {/* until there is a real "my courses" page (planned: progress per tier) */}
       <Route path="/my-courses" element={<MyCourses />} />
       <Route path="/account" element={<Account />} />
-      {/* "מדד הקליניקה שלי" pilot: not in any menu, link sent to participants directly */}
+      {/* "מדד הקליניקה שלי": not in any menu. Since 27/12/2026 at /clinic-index (the old /pilot/... links are redirected
+          in public/_redirects; the routes stay for safety) */}
+      <Route path="/clinic-index" element={<PilotAssessment />} />
+      <Route path="/clinic-index/feedback" element={<PilotFeedback />} />
+      <Route path="/clinic-index/remove" element={<ClinicIndexRemove />} />
       <Route path="/pilot/assessment" element={<PilotAssessment />} />
       <Route path="/pilot/feedback" element={<PilotFeedback />} />
       {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

@@ -105,7 +105,7 @@ const PilotFeedback = () => {
     <div className="min-h-screen bg-background" dir="rtl">
       <header className="container max-w-3xl flex items-center justify-between py-4">
         <img src="/logo.png" width={323} height={276} alt="הכול בידיים" className="h-14 w-auto" />
-        <span className="text-xs font-semibold rounded-full bg-secondary text-secondary-foreground px-3 py-1">שאלון משוב · פיילוט</span>
+        <span className="text-xs font-semibold rounded-full bg-secondary text-secondary-foreground px-3 py-1">שאלון משוב · 10 שאלות, כ־3 דקות</span>
       </header>
       <main className="container max-w-3xl pb-16" aria-live="polite">
         {state === "loading" && <div className="py-16 flex justify-center" role="status" aria-label="טוען"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>}

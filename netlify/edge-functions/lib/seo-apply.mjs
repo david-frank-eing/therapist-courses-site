@@ -30,22 +30,24 @@ export function applySeo(html, row) {
 // The pilot's pages (/pilot/...) get their own link preview, fixed here and not from site_seo, so a shared link shows
 // the questionnaire and nothing about the workshop. The image is the site's logo, not the workshop picture.
 export const PILOT_SEO = {
-  "/pilot/assessment": {
+  "/clinic-index": {
     title: "מדד הקליניקה שלי | הכול בידיים",
-    description: "שאלון הערכה עצמית למטפלים עצמאיים: מה כבר עובד בקליניקה שלך, מה אפשר לחזק, ודוח אישי במייל. פיילוט פרטי.",
+    description: "שאלון הערכה עצמית למטפלים עצמאיים: מה כבר עובד בקליניקה שלך, מה אפשר לחזק, ודוח אישי במייל.",
     og_title: "מדד הקליניקה שלי",
-    og_description: "שאלון הערכה עצמית למטפלים עצמאיים, כ־10 עד 12 דקות, ודוח אישי במייל. פיילוט פרטי מבית הכול בידיים.",
+    og_description: "שאלון הערכה עצמית למטפלים עצמאיים, כ־10 עד 12 דקות, ודוח אישי במייל. מבית הכול בידיים.",
   },
-  "/pilot/feedback": {
+  "/clinic-index/feedback": {
     title: "שאלון משוב | מדד הקליניקה שלי",
-    description: "שאלון משוב קצר על מדד הקליניקה שלי, כ־3 דקות.",
+    description: "שאלון משוב קצר על מדד הקליניקה שלי: 10 שאלות, כ־3 דקות.",
     og_title: "שאלון משוב: מדד הקליניקה שלי",
-    og_description: "שאלון משוב קצר על השאלון והדוח, כ־3 דקות. פיילוט פרטי מבית הכול בידיים.",
+    og_description: "שאלון משוב קצר על השאלון והדוח: 10 שאלות, כ־3 דקות. מבית הכול בידיים.",
   },
 };
 export const pilotPage = (pathname) => {
   const p = String(pathname || "").replace(/\/+$/, "");
-  return PILOT_SEO[p] ? p : p.startsWith("/pilot/") ? "/pilot/assessment" : null;
+  if (PILOT_SEO[p]) return p;
+  if (p === "/pilot/feedback") return "/clinic-index/feedback";          // the old addresses (redirected since 27/12/2026)
+  return p.startsWith("/pilot/") || p.startsWith("/clinic-index/") ? "/clinic-index" : null;
 };
 
 // "/workshop-2" (21/12/2026, David asked): its preview matches its own offer, 59 ₪ until Thursday 24.12.2026 at 23:59

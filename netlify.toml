@@ -28,8 +28,16 @@
   [headers.values]
     Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://calendar.google.com; img-src 'self' data: blob: https:; media-src 'self' https://*.supabase.co;"
 
-# "מדד הקליניקה שלי" pilot: kept out of search engines (the page also says noindex)
+# "מדד הקליניקה שלי": kept out of search engines (the page also says noindex). /clinic-index since 27/12/2026.
 [[headers]]
   for = "/pilot/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+[[headers]]
+  for = "/clinic-index"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+[[headers]]
+  for = "/clinic-index/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"

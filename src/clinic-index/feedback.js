@@ -4,6 +4,8 @@
 
 // kind: 'scale' (min..max), 'choice' (one option), 'text' (free text, up to MAX_TEXT characters)
 // with: an optional free-text field under a choice
+import { REMOVE_TEXT } from './flow.js';
+
 export const MAX_TEXT = 1000;
 export const FEEDBACK_Q = [
   { id: 'fit', kind: 'scale', min: 1, max: 5, title: 'באיזו מידה הדוח שיקף את המצב שלך היום?', hint: '1 = בכלל לא, 5 = במידה רבה מאוד' },
@@ -88,29 +90,31 @@ export const BRAND = 'הכול בידיים · מדד הקליניקה שלי';
 export const SIGNATURE = 'דוד פרנק · הכול בידיים';
 export const LINK_EMAIL = {
   subject: 'הקישור האישי שלך למדד הקליניקה שלי',
-  title: (name) => `היי ${name}, תודה שהצטרפת לפיילוט`,
+  title: (name) => `היי ${name}, תודה שנרשמת`,
   paragraphs: ['הנה הקישור האישי שלך לשאלון. לוקח כ־10 עד 12 דקות, וההתקדמות נשמרת, כך שאפשר לעצור ולחזור.'],
   button: 'להתחלת השאלון',
   after: ['הקישור אישי, ולכן כדאי לא להעביר אותו הלאה.'],
-  note: 'בסיום תקבל/י דוח אישי במייל, ובאותו יום גם שאלון משוב קצר, של כ־3 דקות.',
+  note: 'בסיום תקבל/י דוח אישי במייל, ובאותו יום גם שאלון משוב קצר: 10 שאלות, כ־3 דקות.',
   closing: 'בהצלחה,',
 };
+// the same email for those who did not ask for the feedback questionnaire
+export const LINK_EMAIL_NO_FEEDBACK = { ...LINK_EMAIL, note: 'בסיום תקבל/י דוח אישי, כאן בדף וגם במייל.' };
 export const FEEDBACK_EMAIL = {
-  subject: '3 דקות: מה חשבת על מדד הקליניקה?',
+  subject: '10 שאלות, 3 דקות: מה חשבת על מדד הקליניקה?',
   title: (name) => `היי ${name}, אשמח לשמוע מה חשבת`,
   paragraphs: [
-    'היום קיבלת את הדוח האישי שלך. כמו שסיכמנו בהרשמה, הנה שאלון משוב קצר, של כ־3 דקות.',
-    'כל תשובה, גם קצרה, עוזרת לי לדייק את השאלון והדוח לפני שהם נפתחים לכולם.',
+    'היום קיבלת את הדוח האישי שלך. כמו שביקשת בהרשמה, הנה שאלון משוב קצר: 10 שאלות, כ־3 דקות.',
+    'כל תשובה, גם קצרה, עוזרת לי לדייק את השאלון והדוח.',
   ],
   button: 'לשאלון המשוב',
   closing: 'תודה מראש,',
-  footer: 'קיבלת את המייל הזה כי אישרת בהרשמה לפיילוט פנייה לגבי משוב. זו הפנייה היחידה.',
+  footer: 'קיבלת את המייל הזה כי ביקשת בהרשמה לקבל שאלון משוב. זו הפנייה היחידה בנושא.',
 };
 export const REMINDER_EMAIL = {
-  subject: 'תזכורת קטנה: 3 דקות על מדד הקליניקה',
+  subject: 'תזכורת קטנה: 10 שאלות, 3 דקות על מדד הקליניקה',
   title: (name) => `היי ${name}, עוד לא מאוחר`,
   paragraphs: [
-    'אתמול שלחתי לך שאלון משוב קצר על הדוח, ואולי לא היה זמן. הוא עדיין פתוח, ולוקח כ־3 דקות.',
+    'אתמול שלחתי לך שאלון משוב קצר על הדוח, ואולי לא היה זמן. הוא עדיין פתוח: 10 שאלות, כ־3 דקות.',
     'זו התזכורת היחידה. כל תשובה, גם קצרה, עוזרת לי לדייק את השאלון והדוח.',
   ],
   button: 'לשאלון המשוב',
@@ -121,7 +125,7 @@ export const REMINDER_EMAIL = {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // One short email: inline styles only, right-to-left, every value escaped. url is built by the server.
-export function shortEmail(t, name, url) {
+export function shortEmail(t, name, url, removeUrl = '') {
   const C = { brown: '#6B2600', text: '#2b1608', muted: '#6b5444', cream: '#fdf8f3', soft: '#fdebd6' };
   const p = (s, extra = '') => `<p style="margin:0 0 12px;line-height:1.7;${extra}">${esc(s)}</p>`;
   let h = `<div style="font-size:13px;color:${C.muted};">${esc(BRAND)}</div>`;
@@ -132,8 +136,9 @@ export function shortEmail(t, name, url) {
   if (t.note) h += `<div style="background:${C.soft};border-radius:12px;padding:12px 16px;margin:0 0 12px;line-height:1.7;">${esc(t.note)}</div>`;
   h += p(t.closing + '\n' + SIGNATURE, 'font-weight:bold;white-space:pre-line;');
   if (t.footer) h += p(t.footer, `font-size:12px;color:${C.muted};`);
+  if (removeUrl) h += `<p style="margin:0 0 12px;font-size:12px;color:${C.muted};"><a href="${esc(removeUrl)}" style="color:${C.muted};">${esc(REMOVE_TEXT)}</a></p>`;
   const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(t.subject)}</title></head>`
     + `<body style="margin:0;padding:0;background:${C.cream};"><div dir="rtl" style="max-width:600px;margin:0 auto;padding:24px 18px;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:${C.text};text-align:right;background:#ffffff;">${h}</div></body></html>`;
-  const text = [t.title(name), '', ...t.paragraphs, '', t.button + ': ' + url, '', ...(t.after || []), ...(t.note ? [t.note] : []), '', t.closing, SIGNATURE, ...(t.footer ? ['', t.footer] : [])].join('\n');
+  const text = [t.title(name), '', ...t.paragraphs, '', t.button + ': ' + url, '', ...(t.after || []), ...(t.note ? [t.note] : []), '', t.closing, SIGNATURE, ...(t.footer ? ['', t.footer] : []), ...(removeUrl ? ['', REMOVE_TEXT + ': ' + removeUrl] : [])].join('\n');
   return { subject: t.subject, html, text };
 }

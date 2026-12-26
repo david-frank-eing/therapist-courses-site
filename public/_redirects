@@ -1,3 +1,8 @@
 /guide    /guide.html   200
 /workshop-prompt    /workshop-prompt.html   200
+# "מדד הקליניקה שלי" moved from /pilot/... on 27/12/2026: old links (also personal ones, ?t=...) keep working
+/pilot/assessment   /clinic-index            301
+/pilot/assessment/  /clinic-index            301
+/pilot/feedback     /clinic-index/feedback   301
+/pilot/feedback/    /clinic-index/feedback   301
 /*    /index.html   200

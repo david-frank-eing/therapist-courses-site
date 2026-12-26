@@ -75,7 +75,7 @@ export const PilotParticipants = () => {
     <Card className="p-5 overflow-x-auto">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
-          <h3 className="font-bold text-lg">משתתפי הפיילוט</h3>
+          <h3 className="font-bold text-lg">נרשמים</h3>
           <p className="text-sm text-muted-foreground">מי שמילא את טופס הכניסה והסכים לפנייה לגבי משוב. נרשמו: {list!.length} · השלימו: {done} · מילאו משוב: {list!.filter((p) => p.feedbackAt).length}. התשובות לשאלון והדוחות לא נשמרים.</p>
         </div>
         <div className="flex gap-2">

@@ -1,6 +1,8 @@
 // The personal report of "מדד הקליניקה שלי", drawn from the same model the server uses for the email
 // (src/clinic-index/report.js), so what the participant sees and what they receive cannot differ.
 import { INTRO, DISCLAIMER, buildReport } from "@/clinic-index/report.js";
+import { FOLLOW } from "@/clinic-index/flow.js";
+import { Instagram, Facebook, Mail } from "lucide-react";
 
 type Model = ReturnType<typeof buildReport>;
 
@@ -19,7 +21,7 @@ const Bar = ({ value }: { value: number }) => (
 
 export const AssessmentReport = ({ m }: { m: Model }) => (
   <article className="text-foreground leading-relaxed" aria-label="הדוח האישי שלך">
-    <div className="text-sm text-muted-foreground">הכול בידיים | דוח אישי · פיילוט</div>
+    <div className="text-sm text-muted-foreground">הכול בידיים | דוח אישי</div>
     <h2 className="sr-only">תמונת המצב של הקליניקה שלך</h2>
     <p className="mt-2">{m.name ? `שלום ${m.name}, ` : ""}{INTRO}</p>
 
@@ -135,6 +137,21 @@ export const AssessmentReport = ({ m }: { m: Model }) => (
     <Section title={m.closing.title}>
       {m.closing.paragraphs.map((p, i) => <p key={i} className="mb-3">{p}</p>)}
       <p className="font-bold whitespace-pre-line">{m.closing.signature}</p>
+      <div className="mt-6 rounded-2xl border-2 border-secondary p-4 md:p-5">
+        <p className="font-bold text-primary text-lg">{FOLLOW.title}</p>
+        <p className="mt-1 text-[15px]">{FOLLOW.text}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {FOLLOW.links.map((l: { key: string; label: string; url: string }) => {
+            const Icon = l.key === "instagram" ? Instagram : l.key === "facebook" ? Facebook : Mail;
+            return (
+              <a key={l.key} href={l.url} target={l.key === "email" ? undefined : "_blank"} rel="noopener noreferrer" dir={l.key === "email" ? "ltr" : undefined}
+                className="inline-flex items-center gap-2 min-h-[44px] rounded-full bg-secondary px-4 py-2 font-semibold text-primary hover:bg-secondary/80">
+                <Icon className="h-4 w-4" aria-hidden="true" />{l.label}
+              </a>
+            );
+          })}
+        </div>
+      </div>
       <p className="text-xs text-muted-foreground mt-6">{DISCLAIMER}</p>
     </Section>
   </article>

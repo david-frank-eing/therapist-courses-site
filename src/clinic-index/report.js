@@ -6,7 +6,7 @@
 
 import { styles } from './content.js';
 import { calculate, observation, tailored, tier, pct, hasGap } from './scoring.js';
-import { FIRST_STEP, CLOSING, ENDING_TITLE, SCORE_GUIDE, FEEDBACK_NOTE } from './flow.js';
+import { FIRST_STEP, CLOSING, ENDING_TITLE, SCORE_GUIDE, FEEDBACK_NOTE, FOLLOW, REMOVE_TEXT } from './flow.js';
 
 export const BRAND = 'מדד הקליניקה שלי | הכול בידיים';
 export const EMAIL_SUBJECT = 'מדד הקליניקה שלי — הדוח האישי שלך';
@@ -53,7 +53,7 @@ export function buildReport(answers, name = '') {
 
 // the same wording as the page, as plain text (the email's text part, and "copy" on the page)
 export function textReport(m) {
-  let t = BRAND + '\nדוח הערכה עצמית אישי — פיילוט\n' + (m.name ? 'שלום ' + m.name + ',\n' : 'שלום,\n') + '\n' + INTRO + '\n\n';
+  let t = BRAND + '\nדוח הערכה עצמית אישי\n' + (m.name ? 'שלום ' + m.name + ',\n' : 'שלום,\n') + '\n' + INTRO + '\n\n';
   t += (m.overall === null
     ? 'תמונה חלקית: ' + m.assessedCount + ' מתוך 8 תחומים נמדדו במלואם. לא מוצג ציון כללי כדי למנוע הטעיה.'
     : 'מדד ההתנהלות הכללי: ' + m.overall.text + ' (' + m.overall.tier + ')') + '\n';
@@ -86,7 +86,9 @@ export function textReport(m) {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // The email body. Inline styles only (mail apps drop <style>), right-to-left, every value escaped.
-export function emailHtml(m) {
+// opts: feedback = the participant asked for the feedback questionnaire; removeUrl = their link to leave the list
+export function emailHtml(m, opts = {}) {
+  const { feedback = false, removeUrl = '' } = opts;
   const C = { brown: '#6B2600', orange: '#EE8216', text: '#2b1608', muted: '#6b5444', line: '#f0e4d8', cream: '#fdf8f3', soft: '#fdebd6' };
   const p = (s, extra = '') => `<p style="margin:0 0 10px;line-height:1.7;${extra}">${s}</p>`;
   const h2 = s => `<h2 style="margin:26px 0 10px;font-size:19px;color:${C.brown};">${esc(s)}</h2>`;
@@ -135,8 +137,14 @@ export function emailHtml(m) {
   h += h2(m.closing.title);
   h += m.closing.paragraphs.map(x => p(esc(x))).join('');
   h += p(esc(m.closing.signature).replace('\n', '<br>'), 'font-weight:bold;');
-  h += `<div style="background:${C.soft};border-radius:12px;padding:12px 16px;margin:18px 0 0;line-height:1.7;">${esc(FEEDBACK_NOTE)}</div>`;
+  if (feedback) h += `<div style="background:${C.soft};border-radius:12px;padding:12px 16px;margin:18px 0 0;line-height:1.7;">${esc(FEEDBACK_NOTE)}</div>`;
+  h += `<div style="border:1px solid ${C.line};border-radius:12px;padding:14px 16px;margin:18px 0 0;">`
+    + `<div style="font-weight:bold;color:${C.brown};font-size:16px;margin:0 0 4px;">${esc(FOLLOW.title)}</div>`
+    + p(esc(FOLLOW.text), 'margin-bottom:8px;')
+    + FOLLOW.links.map(l => `<a href="${esc(l.url)}" style="display:inline-block;margin:0 0 6px 8px;padding:8px 14px;border-radius:999px;background:${C.soft};color:${C.brown};font-weight:bold;text-decoration:none;"${l.key === 'email' ? ' dir="ltr"' : ''}>${esc(l.label)}</a>`).join('')
+    + '</div>';
   h += p(esc(DISCLAIMER), `font-size:12px;color:${C.muted};margin-top:20px;`);
+  if (removeUrl) h += p(`<a href="${esc(removeUrl)}" style="color:${C.muted};">${esc(REMOVE_TEXT)}</a>`, `font-size:12px;color:${C.muted};`);
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(EMAIL_SUBJECT)}</title></head>`
     + `<body style="margin:0;padding:0;background:${C.cream};"><div dir="rtl" style="max-width:640px;margin:0 auto;padding:24px 18px;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:${C.text};text-align:right;background:#ffffff;">${h}</div></body></html>`;
 }

@@ -107,7 +107,7 @@ const PilotAssessment = () => {
         const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "open", token }) });
         const b = await r.json().catch(() => ({}));
         if (gone) return;
-        if (r.ok && b.ok) { setName(b.name || ""); setLink("ok"); return; }
+        if (r.ok && b.ok) { setName(b.name || ""); setFeedbackConsent(b.feedback !== false); setLink("ok"); return; }
         if (b.code === "bad_link") { setToken(""); setResumeOffer(false); setLink("none"); setPhase("badlink"); return; }
         setLink("ok");   // the server is busy or unreachable: let them answer, the send checks the link again
       } catch { if (!gone) setLink("ok"); }
@@ -175,7 +175,6 @@ const PilotAssessment = () => {
     setFormError(""); setLinkNote("");
     if (!cleanName(name)) { setFormError("צריך לכתוב שם פרטי, באותיות בלבד, עד 30 תווים."); return; }
     if (!emailOk(email)) { setFormError("כתובת המייל לא נראית תקינה."); return; }
-    if (!feedbackConsent) { setFormError("כדי להשתתף בפיילוט צריך לאשר שדוד יפנה אליך במייל לגבי משוב."); return; }
     if (!consent) { setFormError("כדי להמשיך צריך לאשר את הודעת הפרטיות."); return; }
     setStarting(true);
     try {
@@ -188,7 +187,7 @@ const PilotAssessment = () => {
       setStarting(false);
       if (b.code === "invite") { setPhase("invalid"); return; }
       if (!r.ok || !b.ok) { (phase === "sent" ? setLinkNote : setFormError)(b.error || "משהו השתבש. נסו שוב בעוד רגע."); return; }
-      if (b.testMode) setLinkNote("הפיילוט נמצא עדיין בשלב בדיקה, ולכן מיילים נשלחים רק לכתובות בדיקה.");
+      if (b.testMode) setLinkNote("שליחת המיילים נמצאת כרגע בבדיקה, ולכן הקישור לא נשלח לכתובת הזו. אפשר לפנות לדוד בכתובת hakolbayadaim@gmail.com.");
       else if (phase === "sent") setLinkNote("שלחנו שוב.");
       setPhase("sent");
       scrollUp();
@@ -216,7 +215,7 @@ const PilotAssessment = () => {
   // a sign-up from the start, without the old link (from the screen that says the link is not valid)
   const signUpAgain = () => {
     const k = linkInvite ? `?k=${encodeURIComponent(linkInvite)}` : "";
-    window.history.replaceState(null, "", `/pilot/assessment${k}`);
+    window.history.replaceState(null, "", `/clinic-index${k}`);
     setPhase("intro"); scrollUp();
   };
 
@@ -238,7 +237,6 @@ const PilotAssessment = () => {
       <div ref={top} />
       <header className="container max-w-3xl flex items-center justify-between py-4 print:hidden">
         <img src="/logo.png" width={323} height={276} alt="הכול בידיים" className="h-14 w-auto" />
-        <span className="text-xs font-semibold rounded-full bg-secondary text-secondary-foreground px-3 py-1">פיילוט פרטי</span>
       </header>
 
       <main className="container max-w-3xl pb-16" aria-live="polite">
@@ -267,7 +265,7 @@ const PilotAssessment = () => {
             <ul className="mt-5 grid gap-2 text-[15px]">
               <li className="flex gap-2"><Check className="h-5 w-5 shrink-0 text-brand-orange" />שבעה שלבים קצרים, שאלה אחת בכל מסך. לוקח {TIME_ESTIMATE}.</li>
               <li className="flex gap-2"><Check className="h-5 w-5 shrink-0 text-brand-orange" />ההתקדמות נשמרת בדפדפן הזה, כך שאפשר לעצור ולחזור מאותו קישור.</li>
-              <li className="flex gap-2"><Check className="h-5 w-5 shrink-0 text-brand-orange" />בסיום מקבלים דוח אישי כאן בדף ובמייל, ובאותו יום שאלון משוב קצר.</li>
+              <li className="flex gap-2"><Check className="h-5 w-5 shrink-0 text-brand-orange" />בסיום מקבלים דוח אישי כאן בדף ובמייל{feedbackConsent ? ", ובאותו יום שאלון משוב קצר (10 שאלות, כ־3 דקות)" : ""}.</li>
             </ul>
             <Button size="lg" className="h-12 text-base mt-7 w-full" onClick={begin}>להתחלת השאלון</Button>
           </section>
@@ -282,7 +280,7 @@ const PilotAssessment = () => {
 
             <h2 className="text-lg font-bold text-primary mt-7 mb-3">איך זה עובד</h2>
             <ol className="grid gap-3 sm:grid-cols-4">
-              {["נרשמים כאן ומאשרים", "מקבלים במייל קישור אישי לשאלון", `ממלאים ב${TIME_ESTIMATE} ומקבלים דוח אישי`, "באותו יום: שאלון משוב קצר במייל"].map((t, i) => (
+              {["נרשמים כאן ומאשרים", "מקבלים במייל קישור אישי לשאלון", `ממלאים ב${TIME_ESTIMATE} ומקבלים דוח אישי`, "רק אם בחרת: שאלון משוב של 10 שאלות, כ־3 דקות"].map((t, i) => (
                 <li key={t} className="rounded-2xl bg-muted p-3.5 grid gap-1.5 content-start">
                   <span className="grid place-items-center h-7 w-7 rounded-full bg-brand-orange text-foreground font-bold text-sm" aria-hidden="true">{i + 1}</span>
                   <span className="text-sm font-semibold leading-relaxed">{t}</span>
@@ -300,7 +298,7 @@ const PilotAssessment = () => {
                 <input className="h-12 rounded-xl border border-input bg-background px-4 text-base" required value={name} onChange={(e) => setName(e.target.value)} maxLength={30} autoComplete="given-name" />
               </label>
               <label className="grid gap-1.5">
-                <span className="font-semibold">כתובת מייל, לקבלת הקישור לשאלון, הדוח ושאלון המשוב</span>
+                <span className="font-semibold">כתובת מייל, לקבלת הקישור לשאלון והדוח</span>
                 <input className="h-12 rounded-xl border border-input bg-background px-4 text-base text-left" dir="ltr" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} autoComplete="email" placeholder="name@example.com" />
               </label>
               <label className="flex gap-3 items-start rounded-xl bg-muted p-4 text-[15px] cursor-pointer">
@@ -344,7 +342,7 @@ const PilotAssessment = () => {
         {phase === "invalid" && (
           <section className="rounded-3xl bg-card shadow-[var(--shadow-card)] p-6 md:p-10 mt-2">
             <h1 className="text-2xl font-bold text-primary">הקישור לשאלון אינו תקין</h1>
-            <p className="mt-3">השאלון פתוח כרגע למשתתפי הפיילוט בלבד. אפשר לבקש קישור חדש מדוד, בכתובת <a className="underline" dir="ltr" href="mailto:hakolbayadaim@gmail.com">hakolbayadaim@gmail.com</a>.</p>
+            <p className="mt-3">אפשר לבקש קישור חדש מדוד, בכתובת <a className="underline" dir="ltr" href="mailto:hakolbayadaim@gmail.com">hakolbayadaim@gmail.com</a>.</p>
           </section>
         )}
 
@@ -416,11 +414,11 @@ const PilotAssessment = () => {
               <div className="mx-auto grid place-items-center h-14 w-14 rounded-full bg-secondary text-primary print:hidden" aria-hidden="true"><Check className="h-7 w-7" /></div>
               <h1 className="text-2xl md:text-3xl font-extrabold text-primary text-center mt-4">{ENDING_TITLE(model.name)}</h1>
               <p className="text-center mt-3">הדוח האישי שלך מוכן. הוא מבוסס על התשובות שלך ועל כללי הניקוד הקבועים, וכולל את החוזקות שלך, כיווני התפתחות, דוגמאות וצעד ראשון אפשרי.</p>
-              <p className="text-center mt-2 text-muted-foreground print:hidden">{FEEDBACK_NOTE}</p>
+              {feedbackConsent && <p className="text-center mt-2 text-muted-foreground print:hidden">{FEEDBACK_NOTE}</p>}
               <div className="mt-5 rounded-xl bg-muted p-4 text-[15px] print:hidden" role="status">
                 {send.state === "sending" && <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />שולחים את הדוח לכתובת שאיתה נרשמת…</span>}
                 {send.state === "sent" && <span>הדוח התקבל לשליחה לכתובת שאיתה נרשמת. אם הוא לא מגיע תוך כמה דקות, כדאי לבדוק גם בתיקיית הספאם או בקידומי מכירות.</span>}
-                {send.state === "test" && <span>הפיילוט נמצא עדיין בשלב בדיקה, ולכן המייל נשלח רק לכתובות בדיקה. הדוח המלא כאן בדף, ואפשר להדפיס או לשמור אותו.</span>}
+                {send.state === "test" && <span>שליחת המיילים נמצאת כרגע בבדיקה, ולכן הדוח לא נשלח לכתובת הזו. הדוח המלא כאן בדף, ואפשר להדפיס או לשמור אותו.</span>}
                 {send.state === "error" && (
                   <span className="grid gap-3">
                     <span>{send.message}</span>
@@ -452,15 +450,15 @@ const PilotAssessment = () => {
 
 export const PrivacyDetails = () => (
   <ul className="mt-3 grid gap-2 list-disc pr-5 leading-relaxed">
-    <li><b>מה נמסר:</b> שם פרטי, כתובת מייל, ההסכמות שלך, התשובות לשאלון ותשובות שאלון המשוב.</li>
-    <li><b>המיילים:</b> הקישור האישי לשאלון, הדוח, שאלון משוב באותו יום שבו נשלח הדוח, ותזכורת אחת למחרת רק אם לא מילאת אותו. כולם נשלחים דרך ספק הדיוור Brevo, ואין מיילים נוספים.</li>
-    <li><b>רשימת המשתתפים:</b> השם, המייל, מועד ההרשמה, ההסכמה לפנייה לגבי משוב, הקישור האישי, מצב המיילים, האם השלמת את השאלון, ותשובות שאלון המשוב, נשמרים ברשימת המשתתפים של הפיילוט. רק דוד, כמנהל האתר, רואה אותה. היא משמשת לפנייה אליך לגבי משוב בלבד, ונמחקת בסוף הפיילוט ולכל היותר אחרי 12 חודשים. אפשר לבקש מחיקה בכל עת.</li>
+    <li><b>מה נמסר:</b> שם פרטי, כתובת מייל, ההסכמות שלך, התשובות לשאלון, ואם בחרת, גם תשובות שאלון המשוב.</li>
+    <li><b>המיילים:</b> הקישור האישי לשאלון והדוח. רק אם ביקשת: שאלון משוב (10 שאלות, כ־3 דקות) באותו יום שבו נשלח הדוח, ותזכורת אחת למחרת אם לא מילאת אותו. כולם נשלחים דרך ספק הדיוור Brevo, ואין מיילים נוספים.</li>
+    <li><b>רשימת הנרשמים:</b> השם, המייל, מועד ההרשמה, ההסכמות, הקישור האישי, מצב המיילים, האם השלמת את השאלון, ותשובות שאלון המשוב אם מילאת, נשמרים ברשימת הנרשמים. רק דוד, כמנהל האתר, רואה אותה. הם נשמרים עד שתסיר/י את עצמך: בקישור "להסרה מרשימת הנרשמים" שבתחתית כל מייל, או בפנייה ל־hakolbayadaim@gmail.com.</li>
     <li><b>איך הדוח מופק:</b> בסיום, התשובות נשלחות לשרת האתר (Netlify), שמחשב מהן את הדוח ושולח אותו לכתובת שמסרת דרך ספק הדיוור Brevo. השם מופיע בדוח רק אם הוא כתוב באותיות.</li>
     <li><b>מה לא נשמר:</b> התשובות שלך לשאלון עצמו והדוח. נשמרים רק נתונים סטטיסטיים מצטברים, כמו מספר המשלימים, ממוצע לכל תחום, וכמה אנשים בחרו כל תשובה בשאלות ההיכרות. כל מונה נשמר בנפרד, בלי קשר לרשימת המשתתפים, כך שאי אפשר לשחזר מהם את התשובות של אדם מסוים, ונתון של פחות משלושה אנשים לא מוצג.</li>
     <li><b>רישום תפעולי:</b> כדי למנוע שליחה כפולה נשמרים מזהה אקראי של הדוח, מצב השליחה וקוד מוצפן חד־כיווני של כתובת המייל, למשך 7 ימים. להגבלת שימוש לרעה נשמרים קודים חד־כיווניים של כתובת הרשת והמייל, עד יום.</li>
     <li><b>אצל ספקי השירות:</b> Brevo מקבלת את כתובת המייל ואת תוכן הדוח כדי לשלוח אותו, ופרטי המשלוח עשויים להישמר אצלה לפי המדיניות שלה. ספק האחסון עשוי לתעד כתובות רשת ביומנים שלו.</li>
     <li><b>בדפדפן שלך:</b> ההתקדמות, כולל המייל והתשובות, נשמרת בדפדפן במכשיר הזה כדי שאפשר יהיה לחזור, עד 14 יום או עד שלוחצים על "התחלה מחדש ומחיקת התשובות". במחשב משותף כדאי ללחוץ על הכפתור הזה בסוף.</li>
-    <li><b>שימוש:</b> הפנייה היחידה היא לגבי משוב על הפיילוט. אין הרשמה לרשימת תפוצה ואין שימוש שיווקי בפרטים. תשובה למייל של הדוח מגיעה לדוד.</li>
+    <li><b>שימוש:</b> הפרטים משמשים לשליחת הקישור, הדוח ושאלון המשוב אם ביקשת. אין הרשמה לרשימת תפוצה ואין שימוש שיווקי בפרטים. תשובה למייל של הדוח מגיעה לדוד.</li>
     <li>זהו כלי הערכה עצמית עסקי, שאינו אבחון פסיכולוגי ואינו מדד שעבר תיקוף מדעי.</li>
   </ul>
 );
