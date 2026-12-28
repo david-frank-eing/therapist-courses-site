@@ -34,7 +34,7 @@
     <img src="/workshop-prompt-logo.png" alt="הכול בידיים">
     <p class="chapter">פרק 10 בסדנה</p>
     <h1>הפרומפט: להופיע בתשובות של ChatGPT</h1>
-    <p class="lead">מעתיקים בלחיצה, מדביקים ב-ChatGPT ומשלימים את מה שבסוגריים.</p>
+    <p class="lead">מעתיקים בלחיצה, מדביקים ב-ChatGPT או ב-Claude ומשלימים את מה שבסוגריים.</p>
   </header>
 
   <div class="actions">
@@ -60,7 +60,7 @@
 
   <ol class="steps">
     <li>לוחצים על הכפתור "להעתקת הפרומפט".</li>
-    <li>פותחים את ChatGPT ומוודאים שהחיפוש ברשת פעיל.</li>
+    <li>פותחים את ChatGPT או את Claude ומוודאים שהחיפוש ברשת פעיל.</li>
     <li>מדביקים, ומחליפים כל מה שבסוגריים המרובעים בפרטים שלכם.</li>
   </ol>
 
@@ -80,7 +80,7 @@
       try { document.execCommand("copy"); } catch (e2) {}
       ta.remove();
     }
-    status.textContent = "הפרומפט הועתק. אפשר להדביק ב-ChatGPT";
+    status.textContent = "הפרומפט הועתק. אפשר להדביק ב-ChatGPT או ב-Claude";
     btn.textContent = "הועתק ✓";
     setTimeout(() => { btn.textContent = "להעתקת הפרומפט"; }, 2500);
   });
