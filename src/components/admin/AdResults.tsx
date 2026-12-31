@@ -5,7 +5,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Copy, Loader2, RotateCcw, Star } from "lucide-react";
+import { Copy, Loader2, RotateCcw, Save, Star, Trash2 } from "lucide-react";
 
 // "מה עבד" (K66, K67): which page and which ad brought details. Visits come from page_views, leads from `leads`,
 // both added up by the database function admin_ad_stats (admins only, no personal data leaves it). The ad name is
@@ -31,7 +31,7 @@ const PERIODS: { days: number | null; label: string }[] = [
 // null when there is nothing honest to show: no visits, or more leads than counted visits (leads from before counting)
 const rate = (r: Result) => (r.visits > 0 && r.leads <= r.visits ? r.leads / r.visits : null);
 
-const ResultsTable = ({ title, rows, withTag }: { title: string; rows: Result[]; withTag?: boolean }) => {
+const ResultsTable = ({ title, rows, withTag, notes }: { title: string; rows: Result[]; withTag?: boolean; notes?: Record<string, string> }) => {
   const sorted = [...rows].sort((a, b) =>
     Number(b.visits >= ENOUGH_VISITS) - Number(a.visits >= ENOUGH_VISITS) || (rate(b) ?? -1) - (rate(a) ?? -1) || b.visits - a.visits);
   const top = Math.max(0, ...sorted.map((r) => rate(r) ?? 0));
@@ -58,7 +58,7 @@ const ResultsTable = ({ title, rows, withTag }: { title: string; rows: Result[];
               return (
                 <tr key={r.key} className="flex flex-wrap items-baseline gap-x-3 py-2 sm:table-row sm:py-0 border-b border-border last:border-0">
                   <td className="font-medium sm:font-normal sm:py-2.5 sm:pe-3 sm:whitespace-nowrap">{PAGE_LABEL[r.page] ?? r.page}</td>
-                  {withTag && <td className="sm:py-2.5 sm:pe-3">{r.tag ? <bdi dir="ltr">{r.tag}</bdi> : <span className="text-muted-foreground">בלי שם</span>}</td>}
+                  {withTag && <td className="sm:py-2.5 sm:pe-3">{r.tag ? <><bdi dir="ltr">{r.tag}</bdi>{notes?.[r.key] && <span className="block text-xs text-muted-foreground">{notes[r.key]}</span>}</> : <span className="text-muted-foreground">בלי שם</span>}</td>}
                   <td className="order-1 tabular-nums sm:py-2.5 sm:pe-3">{r.visits}<span className="sm:hidden"> כניסות</span></td>
                   <td className="order-1 tabular-nums sm:py-2.5 sm:pe-3">{r.leads}<span className="sm:hidden"> פניות</span></td>
                   <td className="order-2 w-full pt-1 sm:w-auto sm:py-2.5">
@@ -83,22 +83,60 @@ const ResultsTable = ({ title, rows, withTag }: { title: string; rows: Result[];
   );
 };
 
-const LinkBuilder = () => {
+// the address of each page that gets a ?src= tag ("ws" is counted under a short name, the page is /workshop)
+const PAGE_PATH: Record<string, string> = { join: "join", start: "start", ws: "workshop", welcome: "welcome" };
+
+interface SavedLink { id: string; page: string; tag: string; note: string; created_at: string }
+
+// a Netlify preview address starts with the deploy id; links to share must point at the live site
+const liveSite = () => window.location.origin.replace(/\/\/[0-9a-f]{24}--/, "//");
+const linkFor = (page: string, tag: string) => `${liveSite()}/${PAGE_PATH[page] ?? page}${tag ? `?src=${tag}` : ""}`;
+
+const copyText = async (text: string, toast: ReturnType<typeof useToast>["toast"]) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast({ title: "הקישור הועתק" });
+  } catch {
+    toast({ title: "ההעתקה לא הצליחה", description: "אפשר לסמן את הקישור ולהעתיק ידנית.", variant: "destructive" });
+  }
+};
+
+// K67: make a link for a new publication, and keep a list of the links made, each with a few words on what it is
+const LinkBuilder = ({ stats, saved, onSaved }: {
+  stats: Result[]; saved: SavedLink[] | null | "missing"; onSaved: () => void;
+}) => {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [page, setPage] = useState("join");
   const [tag, setTag] = useState("");
-  // a Netlify preview address starts with the deploy id; links to share must point at the live site
-  const site = window.location.origin.replace(/\/\/[0-9a-f]{24}--/, "//");
-  const link = `${site}/${page}${tag ? `?src=${tag}` : ""}`;
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const link = linkFor(page, tag);
+  const list = Array.isArray(saved) ? saved : [];
+  const exists = list.some((l) => l.page === page && l.tag === tag);
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      toast({ title: "הקישור הועתק" });
-    } catch {
-      toast({ title: "ההעתקה לא הצליחה", description: "אפשר לסמן את הקישור ולהעתיק ידנית.", variant: "destructive" });
-    }
+  const save = async () => {
+    if (!tag) return toast({ title: "צריך שם לפרסום", description: "למשל fb1. בלי שם אי אפשר לדעת מאיפה הגיעו.", variant: "destructive" });
+    setSaving(true);
+    const { error } = await (supabase as any).from("ad_links")
+      .upsert({ page, tag, note: note.trim().slice(0, 120) }, { onConflict: "page,tag" });
+    setSaving(false);
+    if (error) return toast({ title: "הקישור לא נשמר", description: error.message, variant: "destructive" });
+    toast({ title: exists ? "התיאור עודכן" : "הקישור נשמר ברשימה" });
+    await copyText(link, toast);
+    setTag("");
+    setNote("");
+    onSaved();
   };
+
+  const remove = async (l: SavedLink) => {
+    if (!(await confirm({ title: `להוריד את ${l.tag} מהרשימה?`, text: "רק מהרשימה. הכניסות והפניות שהגיעו דרכו נשארות בטבלאות למעלה, והקישור ממשיך לעבוד." }))) return;
+    const { error } = await (supabase as any).from("ad_links").delete().eq("id", l.id);
+    if (error) return toast({ title: "ההסרה לא הצליחה", description: error.message, variant: "destructive" });
+    onSaved();
+  };
+
+  const countFor = (l: SavedLink) => stats.find((r) => r.page === l.page && r.tag === l.tag);
 
   return (
     <Card className="p-4 mb-4" data-area="K67">
@@ -117,13 +155,66 @@ const LinkBuilder = () => {
           </button>
         ))}
       </div>
-      <Input
-        className="max-w-xs mb-3" dir="ltr" aria-label="שם הפרסום" placeholder="למשל: fb1" maxLength={20} value={tag}
-        onChange={(e) => setTag(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ""))}
-      />
+      <div className="flex flex-wrap gap-2 mb-3">
+        <Input
+          className="max-w-[12rem]" dir="ltr" aria-label="שם הפרסום" placeholder="למשל: fb1" maxLength={20} value={tag}
+          onChange={(e) => setTag(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ""))}
+        />
+        <Input
+          className="flex-1 min-w-[12rem]" aria-label="מה זה הפרסום" placeholder="מה זה? למשל: פוסט הסדנה בפייסבוק" maxLength={120} value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <code dir="ltr" className="rounded-lg bg-secondary px-3 py-2 text-sm break-all select-all">{link}</code>
-        <Button type="button" onClick={copy} className="gap-1.5"><Copy size={14} />העתקה</Button>
+        {saved !== "missing" && (
+          <Button type="button" onClick={save} disabled={saving} className="gap-1.5">
+            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{exists ? "עדכון והעתקה" : "שמירה ברשימה והעתקה"}
+          </Button>
+        )}
+        <Button type="button" variant="outline" onClick={() => copyText(link, toast)} className="gap-1.5"><Copy size={14} />העתקה בלבד</Button>
+      </div>
+
+      <div className="mt-6 border-t border-border pt-4">
+        <h4 className="font-bold text-foreground mb-1">הקישורים שלי</h4>
+        {saved === "missing" ? (
+          <p className="text-sm text-muted-foreground">
+            כדי לשמור קישורים צריך להריץ פעם אחת ב-Supabase את הקובץ <bdi dir="ltr">20261231000000_ad_links.sql</bdi>. עד אז אפשר להעתיק בלי לשמור.
+          </p>
+        ) : saved === null ? (
+          <div className="py-4 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>
+        ) : list.length === 0 ? (
+          <p className="text-sm text-muted-foreground">עוד אין קישורים שמורים. קישור שתשמרו כאן יישאר ברשימה, עם התיאור שכתבתם.</p>
+        ) : (
+          <>
+            <p className="text-xs text-muted-foreground mb-2">המספרים לפי התקופה שבחרתם למעלה.</p>
+            <ul className="divide-y divide-border">
+              {list.map((l) => {
+                const c = countFor(l);
+                const url = linkFor(l.page, l.tag);
+                return (
+                  <li key={l.id} className="py-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="flex-1 min-w-[12rem]">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <b dir="ltr" className="text-foreground">{l.tag}</b>
+                        <span className="text-sm text-foreground">{l.note || <span className="text-muted-foreground">בלי תיאור</span>}</span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {PAGE_LABEL[l.page] ?? l.page} · נשמר {new Date(l.created_at).toLocaleDateString("he-IL")} · {c ? `${c.visits} כניסות, ${c.leads} פניות` : "אין עדיין כניסות"}
+                      </div>
+                    </div>
+                    <Button type="button" size="sm" variant="outline" className="gap-1.5 min-h-[44px]" onClick={() => copyText(url, toast)} aria-label={`העתקת הקישור ${l.tag}`}>
+                      <Copy size={14} />העתקה
+                    </Button>
+                    <Button type="button" size="sm" variant="ghost" className="min-h-[44px] text-muted-foreground" onClick={() => remove(l)} aria-label={`הסרת ${l.tag} מהרשימה`}>
+                      <Trash2 size={16} />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
       </div>
     </Card>
   );
@@ -143,6 +234,13 @@ export const AdResults = () => {
   }, []);
 
   const [version, setVersion] = useState(0); // a saved reset reloads the numbers
+  // the saved links (K67). "missing" = the table was not created yet, so the screen says which file to run
+  const [saved, setSaved] = useState<SavedLink[] | null | "missing">(null);
+  const loadSaved = () => {
+    (supabase as any).from("ad_links").select("id, page, tag, note, created_at").order("created_at", { ascending: false })
+      .then(({ data, error }: any) => setSaved(error ? (["42P01", "PGRST205"].includes(error.code) ? "missing" : []) : (data ?? [])));
+  };
+  useEffect(loadSaved, []);
 
   const reset = async (on: boolean) => {
     if (on && !(await confirm({ title: "להתחיל לספור מעכשיו?", text: "המסך יתחיל מאפס. שום דבר לא נמחק, והפניות נשארות ברשימה. אפשר לבטל את האיפוס." }))) return;
@@ -217,11 +315,11 @@ export const AdResults = () => {
       ) : (
         <>
           <ResultsTable title="לפי דף" rows={byPage} />
-          <ResultsTable title="לפי פרסום" rows={byAd} withTag />
+          <ResultsTable title="לפי פרסום" rows={byAd} withTag notes={Object.fromEntries((Array.isArray(saved) ? saved : []).filter((l) => l.note).map((l) => [`${l.page}|${l.tag}`, l.note]))} />
         </>
       )}
 
-      <LinkBuilder />
+      <LinkBuilder stats={byAd} saved={saved} onSaved={loadSaved} />
     </div>
   );
 };
