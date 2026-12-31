@@ -13,7 +13,11 @@ test('a /pilot/ page gets its own title, description and picture, with no worksh
   const { applyPilotSeo, pilotPage } = await lib();
   const html = read('index.html');
   assert.match(html, /סדנה/, 'the site-wide preview is the workshop one');
-  for (const p of ['/pilot/assessment', '/pilot/assessment/', '/pilot/feedback', '/pilot/other']) assert.ok(pilotPage(p), p);
+  for (const p of ['/pilot/assessment', '/pilot/assessment/', '/pilot/feedback', '/pilot/other', '/clinic-index', '/clinic-index/', '/clinic-index/feedback', '/clinic-index/remove']) assert.ok(pilotPage(p), p);
+  // 27/12/2026: the questionnaire moved to /clinic-index; an old address gets the same preview
+  assert.strictEqual(pilotPage('/pilot/assessment'), '/clinic-index');
+  assert.strictEqual(pilotPage('/pilot/feedback'), '/clinic-index/feedback');
+  assert.strictEqual(pilotPage('/clinic-index-x'), null);
   for (const p of ['/', '/workshop', '/workshop-2', '/pilotx', '/welcome']) assert.strictEqual(pilotPage(p), null, p);
   const out = applyPilotSeo(html, '/pilot/assessment', 'https://site.example');
   const head = out.slice(0, out.indexOf('</head>'));
@@ -24,9 +28,11 @@ test('a /pilot/ page gets its own title, description and picture, with no worksh
   assert.match(head, /og:image:width" content="323"/);
   assert.match(head, /twitter:card" content="summary"/);
   assert.ok(!/סדנ|₪|og-image\.png|29\.12/.test(head), 'nothing about the workshop is left in the head');
+  assert.ok(!/פיילוט/.test(head), 'nothing about a pilot');
   assert.ok(out.includes('<div id="root">'), 'the rest of the page is untouched');
   const fb = applyPilotSeo(html, '/pilot/feedback', 'https://site.example');
   assert.match(fb, /og:title" content="שאלון משוב: מדד הקליניקה שלי"/);
+  assert.ok(!/פיילוט/.test(fb.slice(0, fb.indexOf('</head>'))));
   assert.strictEqual(applyPilotSeo(html, '/workshop', 'https://site.example'), html, 'other pages are left to site_seo');
 });
 

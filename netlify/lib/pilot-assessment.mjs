@@ -37,9 +37,8 @@ export const ANSWERS = {
   bad_request: [400, 'הבקשה לא תקינה. רעננו את הדף ונסו שוב.'],
   bad_email: [400, 'כתובת המייל לא נראית תקינה.'],
   no_consent: [400, 'כדי לקבל את הדוח במייל צריך לאשר את הודעת הפרטיות.'],
-  no_feedback_consent: [400, 'כדי להשתתף בפיילוט צריך לאשר שדוד יפנה אליך במייל לגבי משוב.'],
   bad_name: [400, 'צריך לכתוב שם פרטי, באותיות בלבד, עד 30 תווים.'],
-  not_registered: [409, 'לא מצאנו את ההרשמה שלך לפיילוט. חזרו לדף הפתיחה ומלאו את טופס הכניסה שוב. התשובות שלך שמורות.'],
+  not_registered: [409, 'לא מצאנו את ההרשמה שלך. חזרו לדף הפתיחה ומלאו את טופס הכניסה שוב. התשובות שלך שמורות.'],
   not_found: [404, 'הרשומה לא נמצאה.'],
   bad_link: [403, 'הקישור האישי לא תקין או שכבר לא בתוקף. אפשר להירשם שוב בדף הפתיחה ולקבל קישור חדש.'],
   bad_feedback: [400, 'לא הצלחנו לקרוא את התשובות. אפשר לענות על שאלה אחת לפחות ולנסות שוב.'],
@@ -102,7 +101,7 @@ export const inviteOk = (code) => {
 // while this is set, the report is emailed only to these addresses (for testing before the pilot opens)
 export const allowlist = () => list('PILOT_ASSESSMENT_EMAIL_ALLOWLIST').map(s => s.toLowerCase());
 
-export const LIMITS = { ipPerHour: 10, emailPerDay: 3, allPerDay: 300, checksPerHour: 60, triesPerReport: 3, registersPerHour: 10, linksPerDay: 3, opensPerHour: 60, feedbackPerHour: 20 };
+export const LIMITS = { removesPerHour: 20, ipPerHour: 10, emailPerDay: 3, allPerDay: 300, checksPerHour: 60, triesPerReport: 3, registersPerHour: 10, linksPerDay: 3, opensPerHour: 60, feedbackPerHour: 20 };
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
 
 // One key per request, under a prefix per subject and window; the request is refused when the window already holds the
@@ -185,7 +184,7 @@ export async function cleanup(store, now = Date.now()) {
     const rate = await store.list({ prefix: 'rate/' });
     const old = rate.blobs.filter(b => {
       const parts = b.key.split('/');                          // rate/kind/id/window/uuid
-      const span = ['ip', 'check', 'register', 'open', 'feedback'].includes(parts[1]) ? HOUR : DAY;
+      const span = ['ip', 'check', 'register', 'open', 'feedback', 'remove'].includes(parts[1]) ? HOUR : DAY;
       return (Number(parts[3]) + 2) * span < now;
     });
     await Promise.all(old.map(b => store.delete(b.key)));
@@ -230,6 +229,13 @@ export async function brevoSend({ to, subject, html, text, tag }) {
 export const TOKEN = /^[0-9a-f]{48}$/;
 export const newToken = () => randomBytes(24).toString('hex');
 export const tokenKey = (token) => `t/${oneWay('token|' + token)}`;
+// The addresses in the emails (27/12/2026: /clinic-index instead of /pilot/assessment; old links are redirected).
+export const PAGE = '/clinic-index';
+export const links = (site, token) => ({
+  questionnaire: `${site}${PAGE}?t=${token}`,
+  feedback: `${site}${PAGE}/feedback?t=${token}`,
+  remove: `${site}${PAGE}/remove?t=${token}`,
+});
 export async function personByToken(store, token) {
   if (!TOKEN.test(String(token || ''))) return null;
   try {
@@ -262,6 +268,8 @@ export function feedbackDueAt(reportAt) {
 // what is due for one participant now: 'feedback', 'reminder' or null
 export function followupDue(rec, now = Date.now()) {
   if (!rec || rec.report !== 'sent' || !rec.reportAt || rec.feedbackAt) return null;
+  // 27/12/2026: the feedback questionnaire became optional. Sign-ups from before kept no flag, and all of them had agreed.
+  if (rec.feedbackConsent === false) return null;
   if (!rec.feedbackMail) return now >= feedbackDueAt(Date.parse(rec.reportAt)) ? 'feedback' : null;
   if (rec.feedbackMail === 'sent' && !rec.reminderMail && rec.feedbackMailAt && now >= Date.parse(rec.feedbackMailAt) + REMINDER_AFTER_HOURS * HOUR) return 'reminder';
   return null;

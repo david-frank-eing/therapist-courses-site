@@ -81,17 +81,30 @@ export const SCORE_GUIDE = {
 // ---- the entry form before the questionnaire (David asked 21/12/2026) ----------------------------------------------
 // David approved these texts in the demo on 21/12/2026. The server keeps CONSENT_VERSION with each sign-up, so a later change
 // of the consent wording is visible in the participants list. Change the version when the consent text changes.
-export const CONSENT_VERSION = '2026-12-21b';
+export const CONSENT_VERSION = '2026-12-27';
 
 export const ENTRY = {
   title: 'לפני שמתחילים',
   why: [
-    'זו גרסת פיילוט, והמשוב שלך הוא מה שיעזור לי לדייק את השאלון ואת הדוח לפני שהם נפתחים לכולם.',
-    'באותו יום שבו הדוח שלך יישלח, אשלח אליך במייל שאלון משוב קצר, של כ־3 דקות. אם לא יתאים לך באותו יום, אזכיר פעם אחת למחרת.',
+    'נרשמים כדי לקבל במייל קישור אישי לשאלון, ובסיום גם את הדוח האישי. אפשר להסיר את עצמך מהרשימה בכל רגע, בקישור שבתחתית כל מייל.',
+    'רוצה לעזור לי לשפר את הכלי? אפשר לסמן למטה, ובאותו יום שבו הדוח יישלח אשלח אליך שאלון משוב קצר: 10 שאלות, כ־3 דקות. זה לא חובה.',
   ],
-  feedbackConsent: 'אני מסכים/ה שדוד פרנק יפנה אליי במייל לגבי משוב על השאלון והדוח. זו הפנייה היחידה, ואין הרשמה לרשימת תפוצה.',
-  privacyConsent: 'קראתי והבנתי: זו גרסת פיילוט פרטית. השם, המייל, ההסכמות, מועד ההשלמה ותשובות שאלון המשוב נשמרים ברשימת המשתתפים של הפיילוט. הקישור לשאלון, הדוח ושאלון המשוב נשלחים לכתובת שמסרתי דרך ספק הדיוור Brevo. התשובות לשאלון עצמו והדוח לא נשמרים אצלנו.',
+  feedbackConsent: 'כן, אשמח לקבל שאלון משוב קצר (10 שאלות, כ־3 דקות) ותזכורת אחת אם לא אספיק. לא חובה.',
+  privacyConsent: 'קראתי והבנתי: השם, המייל, ההסכמות ומועד ההשלמה נשמרים ברשימת הנרשמים, ואם אמלא שאלון משוב גם התשובות אליו. הקישור לשאלון, הדוח ושאלון המשוב (אם ביקשתי) נשלחים לכתובת שמסרתי דרך ספק הדיוור Brevo. התשובות לשאלון עצמו והדוח לא נשמרים אצלכם. אפשר להסיר את עצמי בכל רגע.',
 };
 
 // shown with the report, on the page and at the end of the email
-export const FEEDBACK_NOTE = 'עוד היום יגיע אליך מייל עם שאלון משוב קצר, של כ־3 דקות. המשוב שלך הוא מה שיעזור לדייק את הכלי, ואשמח מאוד לשמוע מה חשבת.';
+// only for those who asked for the feedback questionnaire when they signed up
+export const FEEDBACK_NOTE = 'עוד היום יגיע אליך מייל עם שאלון משוב קצר: 10 שאלות, כ־3 דקות. המשוב שלך עוזר לי לדייק את הכלי, ואשמח מאוד לשמוע מה חשבת.';
+
+// The links at the end of the report, on the page and in the email (David gave them on 27/12/2026). One place to change.
+export const FOLLOW = {
+  title: 'רוצים להמשיך ללמוד? עקבו אחריי',
+  text: 'טיפים, כלים ותובנות לצד העסקי של הקליניקה.',
+  links: [
+    { key: 'instagram', label: 'אינסטגרם', url: 'https://www.instagram.com/hakol.bayadaim/' },
+    { key: 'facebook', label: 'פייסבוק', url: 'https://www.facebook.com/hakolbayadaim' },
+    { key: 'email', label: 'hakolbayadaim@gmail.com', url: 'mailto:hakolbayadaim@gmail.com' },
+  ],
+};
+export const REMOVE_TEXT = 'להסרה מרשימת הנרשמים';

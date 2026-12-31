@@ -8,7 +8,7 @@
 // Environment: URL (set by Netlify: the site's address, used in the link), BREVO_API_KEY, the allowlist as for the report,
 // and PILOT_ASSESSMENT_FOLLOWUPS=off to stop these emails without a deploy of code.
 import { shortEmail, FEEDBACK_EMAIL, REMINDER_EMAIL } from '../../src/clinic-index/feedback.js';
-import { participantsStore, brevoSend, followupDue } from '../lib/pilot-assessment.mjs';
+import { participantsStore, brevoSend, followupDue, links } from '../lib/pilot-assessment.mjs';
 
 export const MAX_TRIES = 3;
 
@@ -33,7 +33,8 @@ export async function sweep(store, now = Date.now()) {
     const tries = (rec[field + 'Tries'] || 0) + 1;
     // claim it before sending, so a run that overlaps this one cannot send it twice
     await store.setJSON(b.key, { ...rec, [field]: 'sending', [field + 'Tries']: tries });
-    const mail = shortEmail(kind === 'feedback' ? FEEDBACK_EMAIL : REMINDER_EMAIL, rec.name, `${site}/pilot/feedback?t=${rec.token}`);
+    const to = links(site, rec.token);
+    const mail = shortEmail(kind === 'feedback' ? FEEDBACK_EMAIL : REMINDER_EMAIL, rec.name, to.feedback, to.remove);
     const result = await brevoSend({ to: rec.email, subject: mail.subject, html: mail.html, text: mail.text, tag: 'clinic-index-' + kind });
     let cur = rec;
     try { cur = (await store.get(b.key, { type: 'json' })) || rec; } catch { cur = rec; }

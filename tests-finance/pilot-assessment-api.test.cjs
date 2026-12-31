@@ -102,11 +102,11 @@ const send = (content, over = {}) => ({ action: 'send', id: ID, token: tokens['n
 const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 const firstRec = (m) => JSON.parse([...m.entries()].find(([k]) => k.startsWith('p/'))[1]);
 
-test('the sign-up: both consents and a first name; one record per address; the personal link goes out by email', async () => {
+test('the sign-up: the privacy consent and a first name (feedback optional since 27/12/2026); one record per address; the personal link goes out by email', async () => {
   const { fn, lib, flow } = await load();
   const w = world();
   const shared = memoryStores(); lib.setStoreFactory(shared.make);
-  for (const [over, code] of [[{ feedbackConsent: false }, 'no_feedback_consent'], [{ consent: false }, 'no_consent'], [{ name: '' }, 'bad_name'], [{ name: 'http://spam.example' }, 'bad_name'], [{ email: 'nope' }, 'bad_email']]) {
+  for (const [over, code] of [[{ consent: false }, 'no_consent'], [{ name: '' }, 'bad_name'], [{ name: 'http://spam.example' }, 'bad_name'], [{ email: 'nope' }, 'bad_email']]) {
     const r = await fn.default(req(register(over)), CTX);
     assert.strictEqual((await r.json()).code, code);
   }
@@ -124,8 +124,11 @@ test('the sign-up: both consents and a first name; one record per address; the p
   const m = w.brevo[0].body;
   assert.deepStrictEqual(m.to, [{ email: 'noa@example.com' }]);
   assert.deepStrictEqual(m.tags, ['clinic-index-link']);
-  assert.ok(m.htmlContent.includes(`https://site.example/pilot/assessment?t=${rec.token}`));
-  assert.ok(m.textContent.includes(`https://site.example/pilot/assessment?t=${rec.token}`));
+  assert.ok(m.htmlContent.includes(`https://site.example/clinic-index?t=${rec.token}`));
+  assert.ok(m.textContent.includes(`https://site.example/clinic-index?t=${rec.token}`));
+  assert.ok(m.htmlContent.includes(`https://site.example/clinic-index/remove?t=${rec.token}`), 'a link to leave the list');
+  assert.strictEqual(rec.feedbackConsent, true);
+  assert.ok(!/פיילוט/.test(m.htmlContent + m.subject), 'no word about a pilot');
   assert.ok(!/סדנ/.test(m.htmlContent + m.subject));
   // signing up again: the same record, the same link, the first sign-up time
   await new Promise(r => setTimeout(r, 5));
@@ -150,7 +153,7 @@ test('the personal link: the questionnaire and the report go only by a valid lin
   const shared = memoryStores(); lib.setStoreFactory(shared.make);
   await join(fn, w, shared);
   const open = async (token) => fn.default(req({ action: 'open', token }), CTX);
-  assert.deepStrictEqual(await (await open(tokens['noa@example.com'])).json(), { ok: true, name: 'נועה' });
+  assert.deepStrictEqual(await (await open(tokens['noa@example.com'])).json(), { ok: true, name: 'נועה', feedback: true });
   for (const t of ['', 'x', 'a'.repeat(48), tokens['noa@example.com'].toUpperCase()]) {
     const r = await open(t);
     assert.strictEqual(r.status, 403);
@@ -181,9 +184,14 @@ test('a send: recomputed on the server, one Brevo call with the agreed sender, r
   assert.deepStrictEqual(body.to, [{ email: 'noa@example.com' }]);
   assert.strictEqual(body.subject, 'מדד הקליניקה שלי — הדוח האישי שלך');
   const m = report.buildReport(answers(content), 'נועה');
-  assert.strictEqual(body.htmlContent, report.emailHtml(m));
-  assert.strictEqual(body.textContent, report.textReport(m) + '\n' + flow.FEEDBACK_NOTE + '\n');
+  const removeUrl = `https://site.example/clinic-index/remove?t=${tokens['noa@example.com']}`;
+  assert.strictEqual(body.htmlContent, report.emailHtml(m, { feedback: true, removeUrl }));
+  assert.strictEqual(body.textContent, fn.reportEmail(m, { feedback: true, removeUrl }).text);
+  assert.ok(body.textContent.startsWith(report.textReport(m) + '\n' + flow.FEEDBACK_NOTE + '\n'));
   assert.ok(body.htmlContent.includes(flow.FEEDBACK_NOTE), 'the email says the feedback questionnaire comes today');
+  for (const l of flow.FOLLOW.links) assert.ok(body.htmlContent.includes(l.url) && body.textContent.includes(l.key === 'email' ? l.label : l.url), 'the link to ' + l.key);
+  assert.ok(body.htmlContent.includes(removeUrl) && body.textContent.includes(removeUrl), 'a link to leave the list');
+  assert.ok(!/פיילוט/.test(body.htmlContent + body.textContent), 'no word about a pilot');
   assert.ok(!('listIds' in body) && !JSON.stringify(body).includes(FAKE_KEY), 'no list, and the key only in the header');
   // the logs hold nothing about the participant
   assert.ok(!w.logs.join('\n').match(/noa|נועה|example\.com|203\.0/i));
@@ -198,7 +206,7 @@ test('a send: recomputed on the server, one Brevo call with the agreed sender, r
   const rec = firstRec(people);
   assert.strictEqual(rec.report, 'sent');
   assert.ok(rec.completedAt && rec.reportAt && rec.registeredAt && rec.consentAt);
-  assert.deepStrictEqual(Object.keys(rec).sort(), ['completedAt', 'consentAt', 'consentVersion', 'email', 'linkMail', 'linkMailAt', 'name', 'registeredAt', 'report', 'reportAt', 'token']);
+  assert.deepStrictEqual(Object.keys(rec).sort(), ['completedAt', 'consentAt', 'consentVersion', 'email', 'feedbackConsent', 'linkMail', 'linkMailAt', 'name', 'registeredAt', 'report', 'reportAt', 'token']);
 });
 
 test('the browser cannot set the score or the HTML: extra fields are ignored, bad answers refused', async () => {
@@ -380,7 +388,8 @@ test('the follow-ups: the feedback email once, one reminder a day later only wit
   assert.strictEqual((await followups.sweep(store, later)).feedback, 0, 'never twice');
   const noa = w.brevo.find(b => b.body.to[0].email === 'noa@example.com').body;
   assert.deepStrictEqual(noa.tags, ['clinic-index-feedback']);
-  assert.ok(noa.htmlContent.includes(`https://site.example/pilot/feedback?t=${tokens['noa@example.com']}`));
+  assert.ok(noa.htmlContent.includes(`https://site.example/clinic-index/feedback?t=${tokens['noa@example.com']}`));
+  assert.ok(noa.htmlContent.includes(`https://site.example/clinic-index/remove?t=${tokens['noa@example.com']}`));
   assert.ok(!/סדנ/.test(noa.htmlContent));
   // Noa answers; Dan does not
   await fn.default(req({ action: 'feedback', token: tokens['noa@example.com'], answers: { fit: 5 } }), CTX);
@@ -394,6 +403,58 @@ test('the follow-ups: the feedback email once, one reminder a day later only wit
   const quiet = await followups.sweep(store, later + 5 * 24 * 3600e3);
   assert.deepStrictEqual([quiet.feedback, quiet.reminder], [0, 0]);
   assert.strictEqual(w.brevo.length, 0);
+});
+
+test('feedback is optional: without it, the report and nothing else; old sign-ups (no flag) still get it', async () => {
+  const { fn, lib, content, flow, followups } = await load();
+  const w = world();
+  const shared = memoryStores(); lib.setStoreFactory(shared.make);
+  process.env.URL = 'https://site.example';
+  delete process.env.PILOT_ASSESSMENT_FOLLOWUPS;
+  const r = await fn.default(req(register({ feedbackConsent: false })), CTX);
+  assert.deepStrictEqual(await r.json(), { ok: true, emailed: true });
+  const people = shared.stores['pilot-assessment-participants'];
+  const rec = firstRec(people);
+  assert.strictEqual(rec.feedbackConsent, false);
+  assert.ok(!/משוב/.test(w.brevo[0].body.textContent), 'the link email does not promise a feedback questionnaire');
+  assert.deepStrictEqual(await (await fn.default(req({ action: 'open', token: rec.token }), CTX)).json(), { ok: true, name: 'נועה', feedback: false });
+  w.brevo = [];
+  await fn.default(req({ action: 'send', id: ID, token: rec.token, answers: answers(content) }), CTX);
+  assert.strictEqual(w.brevo.length, 1);
+  assert.ok(!w.brevo[0].body.htmlContent.includes(flow.FEEDBACK_NOTE) && !w.brevo[0].body.textContent.includes(flow.FEEDBACK_NOTE));
+  w.brevo = [];
+  const store = shared.make('pilot-assessment-participants');
+  const s = await followups.sweep(store, Date.now() + 30 * 24 * 3600e3);
+  assert.deepStrictEqual([s.feedback, s.reminder, w.brevo.length], [0, 0, 0], 'no feedback email and no reminder');
+  // a sign-up from before 27/12/2026 kept no flag: all of them had agreed, so it is still due
+  assert.strictEqual(lib.followupDue({ report: 'sent', reportAt: new Date(0).toISOString() }, Date.now()), 'feedback');
+  assert.strictEqual(lib.followupDue({ report: 'sent', reportAt: new Date(0).toISOString(), feedbackConsent: false }, Date.now()), null);
+});
+
+test('leaving the list: the link removes the record and its personal link, and no email goes out after it', async () => {
+  const { fn, lib, content, followups } = await load();
+  const w = world();
+  const shared = memoryStores(); lib.setStoreFactory(shared.make);
+  process.env.URL = 'https://site.example';
+  delete process.env.PILOT_ASSESSMENT_FOLLOWUPS;
+  await join(fn, w, shared);
+  const token = tokens['noa@example.com'];
+  await fn.default(req(send(content)), CTX);
+  const people = shared.stores['pilot-assessment-participants'];
+  assert.ok(people.size >= 2);
+  assert.deepStrictEqual(await (await fn.default(req({ action: 'remove_open', token }), CTX)).json(), { ok: true, name: 'נועה' });
+  const gone = await fn.default(req({ action: 'remove', token }), CTX);
+  assert.deepStrictEqual(await gone.json(), { ok: true });
+  assert.strictEqual([...people.keys()].filter(k => k.startsWith('p/') || k.startsWith('t/')).length, 0, 'the record and the link are deleted');
+  assert.strictEqual((await (await fn.default(req({ action: 'open', token }), CTX)).json()).code, 'bad_link', 'the personal link stops working');
+  assert.deepStrictEqual(await (await fn.default(req({ action: 'remove', token }), CTX)).json(), { ok: true, gone: true }, 'a second click is fine');
+  w.brevo = [];
+  const s = await followups.sweep(shared.make('pilot-assessment-participants'), Date.now() + 30 * 24 * 3600e3);
+  assert.deepStrictEqual([s.feedback, s.reminder, w.brevo.length], [0, 0, 0]);
+  assert.strictEqual((await lib.counts(shared.make('pilot-assessment-stats'))).removed, 1);
+  assert.ok(!w.logs.join('\n').match(/noa|נועה|example\.com/i), 'nothing personal in the logs');
+  const other = await fn.default(req({ action: 'remove', token }, { origin: 'https://evil.example' }), CTX);
+  assert.strictEqual(other.status, 403, 'only from the site');
 });
 
 test('the follow-ups: an off switch, the allowlist, and a failed send tried again at most 3 times', async () => {
